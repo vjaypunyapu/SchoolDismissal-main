@@ -1,0 +1,1413 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { WebSocketServer, WebSocket } from "ws";
+import crypto from "crypto";
+import { storage } from "./storage";
+import { z } from "zod";
+import { config } from "./config";
+import {
+  insertParentSchema,
+  insertChildSchema,
+  insertCheckInEventSchema,
+  insertTeacherSchema,
+  insertAuthorizedPickupPersonSchema,
+  insertAdminSchema,
+  insertGeofenceSchema,
+  insertLocationTrackingSchema,
+  insertGeofenceEventSchema,
+  insertAnnouncementSchema,
+  insertPickupZoneSchema,
+  insertSystemSettingSchema
+} from "@shared/schema";
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  interface AuthenticatedWebSocket extends WebSocket {
+    userId?: string;
+    role?: 'parent' | 'teacher' | 'admin' | 'authorized_pickup';
+    parentId?: string;
+    sessionId?: string;
+    isAuthenticated?: boolean;
+    teacherId?: string;
+  }
+
+  const clients = new Set<AuthenticatedWebSocket>();
+  const teacherClients = new Set<AuthenticatedWebSocket>();
+  const parentClients = new Map<string, Set<AuthenticatedWebSocket>>(); // parentId -> clients
+
+  const broadcastParentsOnlineCount = () => {
+    const onlineCount = parentClients.size;
+    broadcastToTeachers({
+      type: 'parents_online_updated',
+      data: {
+        count: onlineCount,
+        updatedAt: new Date().toISOString()
+      }
+    });
+  };
+
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      status: "ok",
+      uptime: Number(process.uptime().toFixed(2)),
+      timestamp: new Date().toISOString(),
+      environment: config.nodeEnv,
+      adminAllowlistConfigured: config.adminEmails.length > 0,
+    });
+  });
+
+  // Parent routes
+  app.post("/api/parents", async (req, res) => {
+    try {
+      const parentData = insertParentSchema.parse(req.body);
+      const parent = await storage.createParent(parentData);
+      res.json(parent);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/parents/:email", async (req, res) => {
+    try {
+      const parent = await storage.getParentByEmail(req.params.email);
+      if (!parent) {
+        return res.status(404).json({ error: "Parent not found" });
+      }
+      res.json(parent);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Parent login/session creation
+  app.post("/api/parents/login", async (req, res) => {
+    try {
+      const loginSchema = z.object({
+        email: z.string().email(),
+        name: z.string().min(1)
+      });
+      
+      const { email, name } = loginSchema.parse(req.body);
+      
+      // Get or create parent
+      let parent = await storage.getParentByEmail(email);
+      if (!parent) {
+        parent = await storage.createParent({ email, name });
+      }
+      
+      // Create parent session
+      const sessionId = crypto.randomUUID();
+      const session = {
+        sessionId,
+        parentId: parent.id,
+        personType: "parent" as const,
+        personName: parent.name,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) // 24 hours
+      };
+      
+      // Store session in memory
+      (storage as any).verificationSessions = (storage as any).verificationSessions || new Map();
+      (storage as any).verificationSessions.set(sessionId, session);
+      
+      res.json({
+        ...parent,
+        sessionId // Return session ID to client
+      });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Teacher login/session creation
+  app.post("/api/teachers/login", async (req, res) => {
+    try {
+      const loginSchema = z.object({
+        email: z.string().email(),
+        name: z.string().min(1)
+      });
+
+      const { email, name } = loginSchema.parse(req.body);
+
+      // Get or create teacher
+      let teacher = await storage.getTeacherByEmail(email);
+      if (!teacher) {
+        teacher = await storage.createTeacher({ email, name });
+      }
+
+      // Create teacher session
+      const sessionId = crypto.randomUUID();
+      const session = {
+        sessionId,
+        teacherId: teacher.id,
+        personType: "teacher" as const,
+        personName: teacher.name,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) // 24 hours
+      };
+
+      // Store session in memory
+      (storage as any).verificationSessions = (storage as any).verificationSessions || new Map();
+      (storage as any).verificationSessions.set(sessionId, session);
+
+      res.json({
+        ...teacher,
+        sessionId // Return session ID to client
+      });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Teacher routes
+  app.post("/api/teachers", async (req, res) => {
+    try {
+      const teacherData = insertTeacherSchema.parse(req.body);
+      const teacher = await storage.createTeacher(teacherData);
+      res.json(teacher);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/teachers/:email", async (req, res) => {
+    try {
+      const teacher = await storage.getTeacherByEmail(req.params.email);
+      if (!teacher) {
+        return res.status(404).json({ error: "Teacher not found" });
+      }
+      res.json(teacher);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Child routes
+  app.post("/api/children", async (req, res) => {
+    try {
+      const childData = insertChildSchema.parse(req.body);
+
+      // Check if a child with the same name already exists for this parent
+      const existingChild = await storage.getChildByNameAndParent(childData.name, childData.parentId);
+      if (existingChild) {
+        return res.status(409).json({
+          error: `A child named "${childData.name}" already exists for this parent. Please use a different name or update the existing child.`
+        });
+      }
+
+      const child = await storage.createChild(childData);
+      res.json(child);
+
+      // Broadcast child registration to teachers only (for coordination)
+      broadcastToTeachers({
+        type: "child_registered",
+        data: {
+          childId: child.id,
+          childName: child.name,
+          carNumber: child.carNumber,
+          parentId: child.parentId
+        }
+      });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/children/parent/:parentId", async (req, res) => {
+    try {
+      const children = await storage.getChildrenByParent(req.params.parentId);
+      res.json(children);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Authorized pickup person routes
+  app.get("/api/authorized-pickup/:parentId", async (req, res) => {
+    try {
+      const authorizedPersons = await storage.getAuthorizedPickupPersonsByParent(req.params.parentId);
+      res.json(authorizedPersons);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/authorized-pickup", async (req, res) => {
+    try {
+      const personData = insertAuthorizedPickupPersonSchema.parse(req.body);
+      const person = await storage.createAuthorizedPickupPerson(personData);
+      res.json(person);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.patch("/api/authorized-pickup/:id", async (req, res) => {
+    try {
+      const updateSchema = z.object({
+        isActive: z.boolean()
+      });
+      const { isActive } = updateSchema.parse(req.body);
+      const person = await storage.updateAuthorizedPickupPerson(req.params.id, isActive);
+      if (!person) {
+        return res.status(404).json({ error: "Authorized pickup person not found" });
+      }
+      res.json(person);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.delete("/api/authorized-pickup/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteAuthorizedPickupPerson(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Authorized pickup person not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/authorized-pickup/verify", async (req, res) => {
+    try {
+      const verifySchema = z.object({
+        parentEmail: z.string().email("Valid parent email is required"),
+        verificationCode: z.string().min(4, "Verification code must be at least 4 characters")
+      });
+      
+      const { parentEmail, verificationCode } = verifySchema.parse(req.body);
+      
+      // First, find the parent by email
+      const parent = await storage.getParentByEmail(parentEmail);
+      if (!parent) {
+        return res.status(404).json({ error: "Parent not found with this email address" });
+      }
+      
+      // Then verify the pickup code for this parent
+      const person = await storage.verifyPickupCode(parent.id, verificationCode);
+      if (!person) {
+        return res.status(404).json({ error: "Invalid verification code for this parent" });
+      }
+      
+      // Create a simple verification session (in a real app, use proper JWT or session management)
+      const sessionId = crypto.randomUUID();
+      const session = {
+        sessionId,
+        parentId: parent.id,
+        personId: person.id,
+        personType: "authorized_pickup" as const,
+        personName: person.name,
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000) // 2 hours
+      };
+      
+      // Store session in memory (in production, use Redis or database)
+      if (!(storage as any).verificationSessions) {
+        (storage as any).verificationSessions = new Map();
+      }
+      (storage as any).verificationSessions.set(sessionId, session);
+      console.log(`✅ Stored verification session: ${sessionId} for parent ${parent.id}`);
+      
+      res.json({
+        ...person,
+        sessionId, // Return session ID to client
+        parent: { // Include parent info for better UX
+          id: parent.id,
+          name: parent.name
+        }
+      });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get children with their current check-in status
+  app.get("/api/children/parent/:parentId/with-status", async (req, res) => {
+    try {
+      const children = await storage.getChildrenByParent(req.params.parentId);
+
+      // Get all dismissal history to find recent check-ins
+      const now = new Date();
+      const thirtyMinutesAgo = new Date(now.getTime() - 30 * 60 * 1000);
+      const recentDismissals = await storage.getDismissalHistory(thirtyMinutesAgo);
+
+      const childrenWithStatus = await Promise.all(
+        children.map(async (child) => {
+          const activeCheckIn = await storage.getActiveCheckInByChild(child.id);
+
+          // Find the most recent dismissal for this child
+          const latestDismissal = recentDismissals.find((event) => event.childId === child.id);
+
+          let status = "not_checked_in";
+          let checkInEvent = null;
+
+          if (activeCheckIn) {
+            status = "waiting_for_release";
+            checkInEvent = activeCheckIn;
+          } else if (latestDismissal) {
+            status = "released";
+            checkInEvent = latestDismissal;
+          }
+
+          return {
+            ...child,
+            status,
+            checkInEvent
+          };
+        })
+      );
+      res.json(childrenWithStatus);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Check-in routes
+  app.post("/api/checkins", async (req, res) => {
+    try {
+      const requestSchema = z.object({
+        childId: z.string(),
+        parentId: z.string(), 
+        sessionId: z.string() // Required for all check-ins
+      });
+      
+      const { childId, parentId, sessionId } = requestSchema.parse(req.body);
+      
+      // Verify and validate session (required for all check-ins)
+      const sessions = (storage as any).verificationSessions || new Map();
+      const session = sessions.get(sessionId);
+      
+      if (!session) {
+        return res.status(401).json({ error: "Invalid or expired verification session" });
+      }
+      
+      if (new Date() > session.expiresAt) {
+        sessions.delete(sessionId); // Clean up expired session
+        return res.status(401).json({ error: "Verification session expired" });
+      }
+      
+      if (session.parentId !== parentId) {
+        return res.status(403).json({ error: "Session not valid for this parent" });
+      }
+      
+      // For authorized pickup, verify person is still active
+      if (session.personType === "authorized_pickup") {
+        const person = await storage.getAuthorizedPickupPerson(session.personId);
+        if (!person || !person.isActive) {
+          return res.status(403).json({ error: "Authorized pickup person is no longer active" });
+        }
+      }
+      
+      // Verify ownership before creating check-in
+      const child = await storage.getChild(childId);
+      if (!child) {
+        return res.status(404).json({ error: "Child not found" });
+      }
+      
+      if (child.parentId !== parentId) {
+        return res.status(403).json({ error: "Not authorized to check in this child" });
+      }
+      
+      const checkInData = { childId, parentId };
+      const checkIn = await storage.createCheckInEvent(checkInData);
+      res.json(checkIn);
+      
+      // Broadcast check-in to teachers only (for coordination) and to specific parent
+      broadcastToTeachers({
+        type: "child_checked_in",
+        data: { 
+          childId: child.id,
+          childName: child.name,
+          checkedInAt: checkIn.checkedInAt,
+          checkedInBy: checkIn.checkedInBy || "parent"
+        }
+      });
+      
+      // Notify the specific parent about their own check-in
+      broadcastToParent(parentId, {
+        type: "check_in_confirmed",
+        data: {
+          childId: child.id,
+          childName: child.name,
+          parentId,
+          message: `${child.name} has been checked in successfully`
+        }
+      });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Bulk check-in for multiple children
+  app.post("/api/checkins/bulk", async (req, res) => {
+    try {
+      // Validate the request body
+      const bulkCheckInSchema = z.object({
+        childIds: z.array(z.string()).min(1, "At least one child ID is required"),
+        parentId: z.string().min(1, "Parent ID is required"),
+        sessionId: z.string() // Required for all check-ins
+      });
+      
+      const { childIds, parentId, sessionId } = bulkCheckInSchema.parse(req.body);
+      
+      // Verify and validate session (required for all check-ins)
+      const sessions = (storage as any).verificationSessions || new Map();
+      const session = sessions.get(sessionId);
+      
+      if (!session) {
+        return res.status(401).json({ error: "Invalid or expired verification session" });
+      }
+      
+      if (new Date() > session.expiresAt) {
+        sessions.delete(sessionId); // Clean up expired session
+        return res.status(401).json({ error: "Verification session expired" });
+      }
+      
+      if (session.parentId !== parentId) {
+        return res.status(403).json({ error: "Session not valid for this parent" });
+      }
+      
+      // For authorized pickup, verify person is still active
+      if (session.personType === "authorized_pickup") {
+        const person = await storage.getAuthorizedPickupPerson(session.personId);
+        if (!person || !person.isActive) {
+          return res.status(403).json({ error: "Authorized pickup person is no longer active" });
+        }
+      }
+      
+      const checkInEvents = [];
+      const skippedChildren = [];
+      
+      for (const childId of childIds) {
+        try {
+          // Verify ownership before creating check-in
+          const child = await storage.getChild(childId);
+          if (!child) {
+            skippedChildren.push({ childId, reason: "Child not found" });
+            continue;
+          }
+          
+          if (child.parentId !== parentId) {
+            skippedChildren.push({ childId, reason: "Not authorized to check in this child" });
+            continue;
+          }
+          
+          const checkInData = { childId, parentId };
+          const checkIn = await storage.createCheckInEvent(checkInData);
+          checkInEvents.push(checkIn);
+          
+          // Broadcast each check-in to teachers and the specific parent
+          broadcastToTeachers({
+            type: "child_checked_in",
+            data: { 
+              childId: child.id,
+              childName: child.name,
+              checkedInAt: checkIn.checkedInAt,
+              checkedInBy: checkIn.checkedInBy || "parent"
+            }
+          });
+          
+          broadcastToParent(parentId, {
+            type: "check_in_confirmed",
+            data: {
+              childId: child.id,
+              childName: child.name,
+              parentId,
+              message: `${child.name} has been checked in successfully`
+            }
+          });
+        } catch (error) {
+          // Skip children that are already checked in or have other errors
+          skippedChildren.push({ 
+            childId, 
+            reason: error instanceof Error ? error.message : "Unknown error" 
+          });
+        }
+      }
+      
+      res.json({ 
+        message: `Successfully checked in ${checkInEvents.length} of ${childIds.length} children`,
+        checkInEvents,
+        skipped: skippedChildren
+      });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/checkins/active", async (req, res) => {
+    try {
+      const activeCheckIns = await storage.getActiveCheckInsWithChildren();
+      res.json(activeCheckIns);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get total number of registered children for kiss and ride
+  app.get("/api/children/stats", async (req, res) => {
+    try {
+      const allChildren = await storage.getAllChildren();
+      const totalRegistered = allChildren.length;
+      const uniqueParents = new Set(allChildren.map((child: any) => child.parentId)).size;
+      const onlineParents = parentClients.size;
+
+      res.json({
+        totalChildren: totalRegistered,
+        totalParents: uniqueParents,
+        onlineParents
+      });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.patch("/api/checkins/:id/dismiss", async (req, res) => {
+    try {
+      console.log(`🎯 Teacher releasing student: checkInId=${req.params.id}`);
+      
+      const dismissedEvent = await storage.dismissCheckInEvent(req.params.id);
+      if (!dismissedEvent) {
+        console.log(`❌ Check-in event not found: ${req.params.id}`);
+        return res.status(404).json({ error: "Check-in event not found" });
+      }
+      res.json(dismissedEvent);
+      
+      // Broadcast dismissal to teachers and the specific parent
+      const child = await storage.getChild(dismissedEvent.childId);
+      console.log(`📤 Broadcasting release for child: ${child?.name} (id: ${dismissedEvent.childId}, parentId: ${child?.parentId})`);
+      
+      broadcastToTeachers({ 
+        type: "child_dismissed", 
+        data: { 
+          childId: dismissedEvent.childId,
+          childName: child?.name,
+          dismissedAt: dismissedEvent.dismissedAt,
+          waitTimeMinutes: dismissedEvent.waitTimeMinutes
+        } 
+      });
+      
+      if (child) {
+        console.log(`📱 ATTEMPTING to send notification to parent: ${child.parentId} for child: ${child.name}`);
+        console.log(`🔍 Current parentClients map keys:`, Array.from(parentClients.keys()));
+
+        const dismissedAtIso =
+          dismissedEvent.dismissedAt instanceof Date
+            ? dismissedEvent.dismissedAt.toISOString()
+            : dismissedEvent.dismissedAt ?? null;
+
+        const waitTimeMinutes = dismissedEvent.waitTimeMinutes ?? null;
+
+        broadcastToParent(child.parentId, {
+          type: "child_release_notification",
+          data: {
+            childId: child.id,
+            childName: child.name,
+            parentId: child.parentId,
+            dismissedAt: dismissedAtIso,
+            waitTimeMinutes,
+            message: `${child.name} has been released and is ready for pickup`
+          }
+        });
+
+        console.log(`✅ broadcastToParent call completed for parent: ${child.parentId}`);
+      } else {
+        console.log(`❌ Child not found for dismissed event: ${dismissedEvent.childId}`);
+      }
+    } catch (error) {
+      console.error(`❌ Error in student release:`, error);
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Admin routes
+  app.post("/api/admin/login", async (req, res) => {
+    try {
+      const loginSchema = z.object({
+        email: z.string().email(),
+        name: z.string().min(1)
+      });
+      
+      const { email, name } = loginSchema.parse(req.body);
+      
+      // Validate admin email against allowlist
+      if (config.adminEmails.length === 0) {
+        if (config.isProduction) {
+          return res.status(503).json({ error: "Admin login disabled: no admin emails configured" });
+        }
+
+        console.warn(
+          "[admin] ADMIN_EMAILS is not configured. Allowing temporary development admin login for email:",
+          email
+        );
+      } else if (!config.adminEmails.includes(email.toLowerCase())) {
+        return res.status(403).json({ error: "Access denied: Not authorized as admin" });
+      }
+      
+      // Get or create admin
+      let admin = await storage.getAdminByEmail(email);
+      if (!admin) {
+        admin = await storage.createAdmin({ email, name });
+      }
+      
+      // Create admin session
+      const sessionId = crypto.randomUUID();
+      const session = {
+        sessionId,
+        adminId: admin.id,
+        personType: "admin" as const,
+        personName: admin.name,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) // 24 hours
+      };
+      
+      // Store session in memory (reusing same pattern as other sessions)
+      (storage as any).verificationSessions = (storage as any).verificationSessions || new Map();
+      (storage as any).verificationSessions.set(sessionId, session);
+      
+      // Set secure HttpOnly cookie in production, regular cookie in development
+      res.cookie('adminSession', sessionId, {
+        httpOnly: true,
+        secure: config.isProduction,
+        sameSite: 'strict',
+        maxAge: 24 * 60 * 60 * 1000, // 24 hours
+        signed: true,
+      });
+      
+      // Return admin info without sessionId (cookie handles authentication)
+      res.json({
+        id: admin.id,
+        email: admin.email,
+        name: admin.name,
+        role: admin.role
+      });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Helper function to validate admin session
+  async function validateAdminSession(sessionId: string): Promise<boolean> {
+    const verificationSessions = (storage as any).verificationSessions;
+    if (!verificationSessions) return false;
+    
+    const session = verificationSessions.get(sessionId);
+    if (!session) return false;
+    
+    if (session.expiresAt < new Date()) {
+      verificationSessions.delete(sessionId);
+      return false;
+    }
+    
+    return session.personType === "admin";
+  }
+
+  // Admin auth middleware function
+  async function requireAdminAuth(req: any, res: any): Promise<string | null> {
+    // Use HttpOnly cookie for admin authentication
+    const sessionId = req.signedCookies?.adminSession;
+    if (!sessionId) {
+      res.status(401).json({ error: "Admin session required" });
+      return null;
+    }
+    
+    if (!(await validateAdminSession(sessionId))) {
+      res.status(403).json({ error: "Admin access required" });
+      return null;
+    }
+    
+    return sessionId;
+  }
+
+  // Analytics routes
+  app.get("/api/admin/dismissal-history", async (req, res) => {
+    try {
+      // Validate admin session (Authorization header only)
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      // Validate date parameters
+      const dateSchema = z.object({
+        startDate: z.string().optional().refine((val) => !val || !isNaN(Date.parse(val)), "Invalid start date"),
+        endDate: z.string().optional().refine((val) => !val || !isNaN(Date.parse(val)), "Invalid end date")
+      });
+      
+      const { startDate: startDateStr, endDate: endDateStr } = dateSchema.parse(req.query);
+      const startDate = startDateStr ? new Date(startDateStr) : undefined;
+      const endDate = endDateStr ? new Date(endDateStr) : undefined;
+      
+      const history = await storage.getDismissalHistory(startDate, endDate);
+      
+      // Enhance with child information
+      const historyWithChildren = await Promise.all(
+        history.map(async (event) => {
+          const child = await storage.getChild(event.childId);
+          return { ...event, child };
+        })
+      );
+      
+      res.json(historyWithChildren);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: "Invalid date parameters" });
+      }
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/admin/analytics", async (req, res) => {
+    try {
+      // Validate admin session (Authorization header only)
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const analytics = await storage.getDismissalAnalytics();
+      res.json(analytics);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Admin logout endpoint
+  app.post("/api/admin/logout", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent
+
+      // Remove session from memory
+      const verificationSessions = (storage as any).verificationSessions;
+      if (verificationSessions) {
+        verificationSessions.delete(sessionId);
+      }
+
+      // Clear the cookie with same options as when set
+      res.clearCookie('adminSession', {
+        httpOnly: true,
+        secure: config.isProduction,
+        sameSite: 'strict',
+        signed: true,
+      });
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Announcement routes
+  app.get("/api/announcements", async (req, res) => {
+    try {
+      const announcements = await storage.getAnnouncements();
+      res.json(announcements);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/announcements/active", async (req, res) => {
+    try {
+      const announcements = await storage.getActiveAnnouncements();
+      res.json(announcements);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/announcements", async (req, res) => {
+    try {
+      const announcementData = insertAnnouncementSchema.parse(req.body);
+      const announcement = await storage.createAnnouncement(announcementData);
+      res.json(announcement);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.patch("/api/announcements/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const announcement = await storage.updateAnnouncement(id, updates);
+      if (!announcement) {
+        return res.status(404).json({ error: "Announcement not found" });
+      }
+      res.json(announcement);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.delete("/api/announcements/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const deleted = await storage.deleteAnnouncement(id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Announcement not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Pickup zone routes
+  app.get("/api/pickup-zones", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const zones = await storage.getPickupZones();
+      res.json(zones);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/pickup-zones", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const zoneData = insertPickupZoneSchema.parse(req.body);
+      const zone = await storage.createPickupZone(zoneData);
+      res.json(zone);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.patch("/api/pickup-zones/:id", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const { id } = req.params;
+      const updates = req.body;
+      const zone = await storage.updatePickupZone(id, updates);
+      if (!zone) {
+        return res.status(404).json({ error: "Pickup zone not found" });
+      }
+      res.json(zone);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.delete("/api/pickup-zones/:id", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const { id } = req.params;
+      const deleted = await storage.deletePickupZone(id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Pickup zone not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // System settings routes
+  app.get("/api/system-settings", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const { category } = req.query;
+      const settings = category
+        ? await storage.getSystemSettingsByCategory(category as string)
+        : await storage.getSystemSettings();
+      res.json(settings);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/system-settings/:key", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const { key } = req.params;
+      const setting = await storage.getSystemSetting(key);
+      if (!setting) {
+        return res.status(404).json({ error: "Setting not found" });
+      }
+      res.json(setting);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/system-settings", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const admin = await storage.getAdminBySessionId(sessionId);
+      if (!admin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      const settingData = insertSystemSettingSchema.parse(req.body);
+      const setting = await storage.createSystemSetting({
+        ...settingData,
+        updatedBy: admin.id
+      });
+      res.json(setting);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.patch("/api/system-settings/:key", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const admin = await storage.getAdminBySessionId(sessionId);
+      if (!admin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      const { key } = req.params;
+      const { value } = req.body;
+
+      if (!value) {
+        return res.status(400).json({ error: "Value is required" });
+      }
+
+      const setting = await storage.updateSystemSetting(key, value, admin.id);
+      if (!setting) {
+        return res.status(404).json({ error: "Setting not found" });
+      }
+      res.json(setting);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.delete("/api/system-settings/:key", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return; // Error already sent by requireAdminAuth
+
+      const { key } = req.params;
+      const deleted = await storage.deleteSystemSetting(key);
+      if (!deleted) {
+        return res.status(404).json({ error: "Setting not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  const httpServer = createServer(app);
+
+  // WebSocket server setup with authentication and room management
+  const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+
+  wss.on('connection', (ws: AuthenticatedWebSocket) => {
+    clients.add(ws);
+    console.log('WebSocket client connected (awaiting authentication)');
+    
+    // Set timeout for authentication
+    const authTimeout = setTimeout(() => {
+      if (!ws.isAuthenticated) {
+        console.log('WebSocket client failed to authenticate within timeout');
+        ws.close(4001, 'Authentication timeout');
+      }
+    }, 30000); // 30 second timeout
+
+    ws.on('message', (data) => {
+      try {
+        const message = JSON.parse(data.toString());
+        
+        if (message.type === 'ping') {
+          // Respond to ping with pong for heartbeat monitoring
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'pong' }));
+          }
+        } else if (message.type === 'subscribe' && message.token) {
+          clearTimeout(authTimeout);
+          authenticateWebSocketClient(ws, message.token);
+        } else if (message.type === 'register_teacher') {
+          clearTimeout(authTimeout);
+          registerTeacherClient(ws, message.teacherId);
+        }
+      } catch (error) {
+        console.error('Failed to parse WebSocket message:', error);
+      }
+    });
+
+    ws.on('close', () => {
+      console.log('WebSocket client disconnected');
+      clearTimeout(authTimeout);
+      removeClientFromRooms(ws);
+    });
+
+    ws.on('error', (error) => {
+      console.error('WebSocket error:', error);
+      clearTimeout(authTimeout);
+      removeClientFromRooms(ws);
+    });
+  });
+
+  function registerTeacherClient(ws: AuthenticatedWebSocket, teacherId?: unknown) {
+    ws.role = 'teacher';
+    ws.teacherId = typeof teacherId === 'string' ? teacherId : undefined;
+    ws.isAuthenticated = true;
+    teacherClients.add(ws);
+
+    console.log(`🎓 Teacher WebSocket registered: teacherId=${ws.teacherId ?? 'unknown'}`);
+
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(
+        JSON.stringify({
+          type: 'teacher_registered',
+          data: {
+            teacherId: ws.teacherId ?? null,
+          },
+        })
+      );
+
+      ws.send(
+        JSON.stringify({
+          type: 'parents_online_updated',
+          data: {
+            count: parentClients.size,
+            updatedAt: new Date().toISOString(),
+          },
+        })
+      );
+    }
+  }
+
+  function authenticateWebSocketClient(ws: AuthenticatedWebSocket, token: string) {
+    try {
+      // Parse the session token (base64 encoded session data)
+      const sessionData = JSON.parse(Buffer.from(token, 'base64').toString());
+      
+      // Verify the session exists and is valid
+      const sessions = (storage as any).verificationSessions || new Map();
+      const session = sessions.get(sessionData.sessionId);
+      
+      if (!session || new Date() > session.expiresAt) {
+        ws.close(4003, 'Invalid or expired session');
+        return;
+      }
+      
+      // Set client metadata
+      ws.sessionId = sessionData.sessionId;
+      ws.role = session.personType === 'authorized_pickup' ? 'authorized_pickup' : 'parent';
+      ws.parentId = session.parentId;
+      ws.isAuthenticated = true;
+      
+      // Add to appropriate rooms
+      if (ws.role === 'parent' || ws.role === 'authorized_pickup') {
+        let parentRoom = parentClients.get(ws.parentId!);
+        const wasMissingRoom = !parentRoom;
+        if (!parentRoom) {
+          parentRoom = new Set();
+          parentClients.set(ws.parentId!, parentRoom);
+        }
+        parentRoom.add(ws);
+
+        if (wasMissingRoom) {
+          broadcastParentsOnlineCount();
+        }
+      }
+      
+      console.log(`✅ WebSocket client authenticated: role=${ws.role}, parentId=${ws.parentId}, sessionId=${ws.sessionId}`);
+      console.log(`📋 Current parent clients: ${Array.from(parentClients.keys())}`);
+      
+      // Send authentication success
+      ws.send(JSON.stringify({ type: 'auth_success', role: ws.role, parentId: ws.parentId }));
+      
+    } catch (error) {
+      console.error('WebSocket authentication failed:', error);
+      ws.close(4002, 'Authentication failed');
+    }
+  }
+
+  function removeClientFromRooms(ws: AuthenticatedWebSocket) {
+    clients.delete(ws);
+    teacherClients.delete(ws);
+    
+    if (ws.parentId) {
+      const parentRoom = parentClients.get(ws.parentId);
+      if (parentRoom) {
+        parentRoom.delete(ws);
+        const removedParent = parentRoom.size === 0;
+        if (removedParent) {
+          parentClients.delete(ws.parentId);
+          broadcastParentsOnlineCount();
+        }
+      }
+    }
+  }
+
+  // Targeted broadcast functions for secure messaging
+  function broadcastToTeachers(message: any) {
+    const messageStr = JSON.stringify(message);
+    teacherClients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(messageStr);
+      }
+    });
+  }
+
+  function broadcastToParent(parentId: string, message: any) {
+    const messageStr = JSON.stringify(message);
+    const parentRoom = parentClients.get(parentId);
+    
+    console.log(`🔍 Broadcasting to parent ${parentId}: message=${message.type}, parentRoom exists=${!!parentRoom}, clients in room=${parentRoom?.size || 0}`);
+    
+    if (parentRoom) {
+      let sentCount = 0;
+      parentRoom.forEach((client) => {
+        if (client.readyState === WebSocket.OPEN) {
+          client.send(messageStr);
+          sentCount++;
+          console.log(`✅ Message sent to parent client: role=${client.role}, parentId=${client.parentId}`);
+        } else {
+          console.log(`❌ Client not ready: readyState=${client.readyState}`);
+        }
+      });
+      console.log(`📊 Total messages sent to parent ${parentId}: ${sentCount}/${parentRoom.size}`);
+    } else {
+      console.log(`❌ No WebSocket room found for parent: ${parentId}. Available parents:`, Array.from(parentClients.keys()));
+    }
+  }
+
+  // Legacy function - now only broadcasts to authenticated clients
+  function broadcastToClients(message: any) {
+    const messageStr = JSON.stringify(message);
+    clients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN && client.isAuthenticated) {
+        client.send(messageStr);
+      }
+    });
+  }
+
+  // WebSocket authentication token endpoint
+  app.post("/api/ws-token", async (req, res) => {
+    try {
+      const tokenSchema = z.object({
+        sessionId: z.string()
+      });
+      
+      const { sessionId } = tokenSchema.parse(req.body);
+      
+      // Verify session exists and is valid
+      const sessions = (storage as any).verificationSessions || new Map();
+      const session = sessions.get(sessionId);
+      
+      console.log(`🔍 WebSocket token request: sessionId=${sessionId}, sessionExists=${!!session}, totalSessions=${sessions.size}`);
+      
+      if (!session) {
+        console.log(`❌ Session not found: ${sessionId}. Available sessions:`, Array.from(sessions.keys()));
+        return res.status(401).json({ error: "Invalid session" });
+      }
+      
+      if (new Date() > session.expiresAt) {
+        sessions.delete(sessionId); // Clean up expired session
+        return res.status(401).json({ error: "Session expired" });
+      }
+      
+      // Create a simple token with session info (base64 encoded for simplicity)
+      // In production, you'd use a proper JWT with signing
+      const tokenData = {
+        sessionId,
+        parentId: session.parentId,
+        personType: session.personType,
+        personName: session.personName,
+        exp: session.expiresAt.getTime()
+      };
+      
+      const token = Buffer.from(JSON.stringify(tokenData)).toString('base64');
+      
+      res.json({ token, expiresAt: session.expiresAt });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Geofencing routes
+  app.get("/api/geofences", async (req, res) => {
+    try {
+      const geofences = await storage.getActiveGeofences();
+      res.json(geofences);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/geofences", async (req, res) => {
+    try {
+      const geofenceData = insertGeofenceSchema.parse(req.body);
+      const geofence = await storage.createGeofence(geofenceData);
+      res.json(geofence);
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Rate limiting for location updates
+  const locationUpdateRateLimit = new Map<string, { lastUpdate: number; updateCount: number }>();
+
+  app.post("/api/location/track", async (req, res) => {
+    try {
+      const trackingSchema = z.object({
+        sessionId: z.string(),
+        latitude: z.number(),
+        longitude: z.number(),
+        accuracy: z.number().optional()
+      });
+      
+      const { sessionId, latitude, longitude, accuracy } = trackingSchema.parse(req.body);
+      
+      // Rate limiting: Allow max 1 update per 5 seconds per session
+      const now = Date.now();
+      const rateData = locationUpdateRateLimit.get(sessionId);
+      
+      if (rateData) {
+        const timeSinceLastUpdate = now - rateData.lastUpdate;
+        
+        if (timeSinceLastUpdate < 5000) { // 5 seconds
+          return res.status(429).json({ 
+            error: "Location updates too frequent. Please wait at least 5 seconds between updates.",
+            nextAllowedUpdate: rateData.lastUpdate + 5000
+          });
+        }
+        
+        // Reset counter every minute
+        if (timeSinceLastUpdate > 60000) {
+          rateData.updateCount = 0;
+        }
+        
+        // Max 10 updates per minute per session
+        if (rateData.updateCount >= 10) {
+          return res.status(429).json({ 
+            error: "Too many location updates. Please wait before sending more updates.",
+            nextAllowedUpdate: rateData.lastUpdate + 60000
+          });
+        }
+        
+        rateData.lastUpdate = now;
+        rateData.updateCount++;
+      } else {
+        locationUpdateRateLimit.set(sessionId, { lastUpdate: now, updateCount: 1 });
+      }
+      
+      // Verify session exists
+      const sessions = (storage as any).verificationSessions || new Map();
+      const session = sessions.get(sessionId);
+      
+      if (!session) {
+        return res.status(401).json({ error: "Invalid session" });
+      }
+      
+      // Get active geofences to check if location is inside any
+      const geofences = await storage.getActiveGeofences();
+      let isInGeofence = false;
+      let geofenceId = null;
+      
+      for (const geofence of geofences) {
+        const distance = calculateDistance(
+          latitude, longitude,
+          geofence.centerLat, geofence.centerLng
+        );
+        
+        if (distance <= geofence.radius) {
+          isInGeofence = true;
+          geofenceId = geofence.id;
+          break;
+        }
+      }
+      
+      // Record location
+      const locationData = {
+        sessionId,
+        latitude,
+        longitude,
+        accuracy,
+        isInGeofence,
+        geofenceId
+      };
+      
+      const location = await storage.recordLocation(locationData);
+      
+      // Check for geofence events by comparing with previous location
+      const locationHistory = await storage.getLocationHistory(sessionId);
+      const previousLocation = locationHistory.find(l => l.id !== location.id);
+      
+      if (previousLocation && previousLocation.isInGeofence !== isInGeofence) {
+        const eventType = isInGeofence ? 'enter' : 'exit';
+        const eventGeofenceId = isInGeofence ? geofenceId : previousLocation.geofenceId;
+        
+        if (eventGeofenceId) {
+          const geofenceEvent = await storage.recordGeofenceEvent({
+            sessionId,
+            geofenceId: eventGeofenceId,
+            eventType,
+            latitude,
+            longitude
+          });
+          
+          // Secure broadcast: Send geofence events only to teachers (not to parents/authorized pickup)
+          // Teachers need to know when someone arrives for coordination
+          broadcastToTeachers({
+            type: "geofence_event",
+            data: {
+              id: geofenceEvent.id,
+              geofenceId: geofenceEvent.geofenceId,
+              eventType: geofenceEvent.eventType,
+              timestamp: geofenceEvent.timestamp,
+              // Minimal session info for teacher notifications - no precise location data
+              session: {
+                personType: session.personType,
+                personName: session.personName,
+                parentId: session.parentId
+              }
+              // Note: No latitude/longitude or sessionId exposed for privacy
+            }
+          });
+          
+          // Also notify the specific parent/authorized pickup about their own geofence events
+          broadcastToParent(session.parentId, {
+            type: "geofence_status_update",
+            data: {
+              geofenceId: geofenceEvent.geofenceId,
+              eventType: geofenceEvent.eventType,
+              timestamp: geofenceEvent.timestamp,
+              message: geofenceEvent.eventType === 'enter' 
+                ? "You've entered the school pickup zone" 
+                : "You've left the school pickup zone"
+            }
+          });
+        }
+      }
+      
+      res.json({ ...location, geofenceStatus: { isInGeofence, geofenceId } });
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Helper function for distance calculation
+  function calculateDistance(lat1: number, lng1: number, lat2: number, lng2: number): number {
+    const R = 6371000; // Earth's radius in meters
+    const dLat = (lat2 - lat1) * (Math.PI / 180);
+    const dLng = (lng2 - lng1) * (Math.PI / 180);
+    
+    const a = 
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
+  return httpServer;
+}

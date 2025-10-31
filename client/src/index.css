@@ -1,0 +1,258 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Modern School Theme - Light Mode */
+  --background: hsl(210 20% 98%);
+  --foreground: hsl(222 84% 4.9%);
+  --card: hsl(0 0% 100%);
+  --card-foreground: hsl(222 84% 4.9%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(222 84% 4.9%);
+  
+  /* Primary: Education Blue-Green */
+  --primary: hsl(208 100% 47%);
+  --primary-foreground: hsl(210 40% 98%);
+  
+  /* Secondary: Warm Academic Orange */
+  --secondary: hsl(25 95% 53%);
+  --secondary-foreground: hsl(210 40% 98%);
+  
+  /* Muted: Soft Gray */
+  --muted: hsl(210 40% 96%);
+  --muted-foreground: hsl(215 16% 47%);
+  
+  /* Accent: Success Green */
+  --accent: hsl(142 71% 45%);
+  --accent-foreground: hsl(210 40% 98%);
+  
+  /* Destructive: Warning Red */
+  --destructive: hsl(0 84% 60%);
+  --destructive-foreground: hsl(210 40% 98%);
+  
+  /* UI Elements */
+  --border: hsl(214 32% 91%);
+  --input: hsl(214 32% 95%);
+  --ring: hsl(208 100% 47%);
+  
+  /* Chart Colors - Educational Palette */
+  --chart-1: hsl(208 100% 47%);
+  --chart-2: hsl(142 71% 45%);
+  --chart-3: hsl(25 95% 53%);
+  --chart-4: hsl(271 81% 56%);
+  --chart-5: hsl(336 75% 40%);
+  
+  /* Sidebar */
+  --sidebar: hsl(210 20% 98%);
+  --sidebar-foreground: hsl(222 84% 4.9%);
+  --sidebar-primary: hsl(208 100% 47%);
+  --sidebar-primary-foreground: hsl(210 40% 98%);
+  --sidebar-accent: hsl(210 40% 96%);
+  --sidebar-accent-foreground: hsl(208 100% 47%);
+  --sidebar-border: hsl(214 32% 91%);
+  --sidebar-ring: hsl(208 100% 47%);
+  
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Georgia', serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  
+  /* Design System */
+  --radius: 0.75rem;
+  
+  /* Enhanced Shadows */
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  
+  /* Custom Properties */
+  --gradient-primary: linear-gradient(135deg, hsl(208 100% 47%) 0%, hsl(142 71% 45%) 100%);
+  --gradient-secondary: linear-gradient(135deg, hsl(25 95% 53%) 0%, hsl(336 75% 40%) 100%);
+  --gradient-bg: linear-gradient(135deg, hsl(210 20% 98%) 0%, hsl(214 32% 95%) 100%);
+}
+
+.dark {
+  /* Modern School Theme - Dark Mode */
+  --background: hsl(222 84% 4.9%);
+  --foreground: hsl(210 40% 98%);
+  --card: hsl(222 47% 11%);
+  --card-foreground: hsl(210 40% 98%);
+  --popover: hsl(222 47% 11%);
+  --popover-foreground: hsl(210 40% 98%);
+  
+  /* Primary: Bright Education Blue */
+  --primary: hsl(213 94% 68%);
+  --primary-foreground: hsl(222 84% 4.9%);
+  
+  /* Secondary: Warm Academic Orange */
+  --secondary: hsl(25 95% 53%);
+  --secondary-foreground: hsl(222 84% 4.9%);
+  
+  /* Muted: Dark Gray */
+  --muted: hsl(217 32% 17%);
+  --muted-foreground: hsl(215 20% 65%);
+  
+  /* Accent: Success Green */
+  --accent: hsl(142 71% 45%);
+  --accent-foreground: hsl(210 40% 98%);
+  
+  /* Destructive: Warning Red */
+  --destructive: hsl(0 62% 30%);
+  --destructive-foreground: hsl(210 40% 98%);
+  
+  /* UI Elements */
+  --border: hsl(217 32% 17%);
+  --input: hsl(217 32% 17%);
+  --ring: hsl(213 94% 68%);
+  
+  /* Chart Colors - Educational Palette (Dark) */
+  --chart-1: hsl(213 94% 68%);
+  --chart-2: hsl(142 71% 45%);
+  --chart-3: hsl(25 95% 53%);
+  --chart-4: hsl(271 81% 56%);
+  --chart-5: hsl(336 75% 40%);
+  
+  /* Sidebar */
+  --sidebar: hsl(222 47% 11%);
+  --sidebar-foreground: hsl(210 40% 98%);
+  --sidebar-primary: hsl(213 94% 68%);
+  --sidebar-primary-foreground: hsl(222 84% 4.9%);
+  --sidebar-accent: hsl(217 32% 17%);
+  --sidebar-accent-foreground: hsl(213 94% 68%);
+  --sidebar-border: hsl(217 32% 17%);
+  --sidebar-ring: hsl(213 94% 68%);
+  
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Georgia', serif;
+  --font-mono: 'JetBrains Mono', monospace;
+  
+  /* Design System */
+  --radius: 0.75rem;
+  
+  /* Enhanced Shadows (Dark) */
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.4), 0 1px 2px -1px rgb(0 0 0 / 0.4);
+  --shadow: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 2px 4px -2px rgb(0 0 0 / 0.4);
+  --shadow-md: 0 10px 15px -3px rgb(0 0 0 / 0.4), 0 4px 6px -4px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 20px 25px -5px rgb(0 0 0 / 0.4), 0 8px 10px -6px rgb(0 0 0 / 0.4);
+  --shadow-xl: 0 25px 50px -12px rgb(0 0 0 / 0.5);
+  --shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.5);
+  
+  /* Custom Properties */
+  --gradient-primary: linear-gradient(135deg, hsl(213 94% 68%) 0%, hsl(142 71% 45%) 100%);
+  --gradient-secondary: linear-gradient(135deg, hsl(25 95% 53%) 0%, hsl(336 75% 40%) 100%);
+  --gradient-bg: linear-gradient(135deg, hsl(222 84% 4.9%) 0%, hsl(217 32% 17%) 100%);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+    background: var(--gradient-bg);
+    min-height: 100vh;
+  }
+}
+
+@layer components {
+  /* Custom gradient backgrounds */
+  .bg-gradient-primary {
+    background: var(--gradient-primary);
+  }
+  
+  .bg-gradient-secondary {
+    background: var(--gradient-secondary);
+  }
+  
+  .bg-gradient-bg {
+    background: var(--gradient-bg);
+  }
+  
+  /* Enhanced card styles */
+  .card-elevated {
+    @apply bg-card border shadow-lg backdrop-blur-sm;
+    background: rgba(255, 255, 255, 0.95);
+  }
+  
+  .dark .card-elevated {
+    background: rgba(34, 41, 69, 0.95);
+  }
+  
+  /* Login page hero styles */
+  .login-hero {
+    @apply relative overflow-hidden;
+    background: linear-gradient(135deg, hsl(208 100% 47%) 0%, hsl(142 71% 45%) 50%, hsl(25 95% 53%) 100%);
+  }
+  
+  .login-hero::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.1'%3E%3Cpath d='M30 30c0-11.046-8.954-20-20-20s-20 8.954-20 20 8.954 20 20 20 20-8.954 20-20zm0 0c0 11.046 8.954 20 20 20s20-8.954 20-20-8.954-20-20-20-20 8.954-20 20z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  }
+  
+  /* Animated elements */
+  .fade-in {
+    animation: fadeIn 0.6s ease-in-out;
+  }
+  
+  .slide-up {
+    animation: slideUp 0.8s ease-out;
+  }
+  
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  
+  @keyframes slideUp {
+    from { 
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to { 
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  /* Button enhancements */
+  .btn-gradient {
+    @apply bg-gradient-primary text-white font-medium;
+    background: var(--gradient-primary);
+    transition: all 0.3s ease;
+  }
+  
+  .btn-gradient:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lg);
+  }
+  
+  /* Status badges */
+  .status-pending {
+    @apply bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400;
+  }
+  
+  .status-approved {
+    @apply bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400;
+  }
+  
+  .status-denied {
+    @apply bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400;
+  }
+  
+  .status-picked-up {
+    @apply bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400;
+  }
+}

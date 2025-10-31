@@ -1,0 +1,1498 @@
+import * as schema from "@shared/schema";
+import type {
+  Parent,
+  InsertParent,
+  Child,
+  InsertChild,
+  Teacher,
+  InsertTeacher,
+  CheckInEvent,
+  InsertCheckInEvent,
+  AuthorizedPickupPerson,
+  InsertAuthorizedPickupPerson,
+  Admin,
+  InsertAdmin,
+  Geofence,
+  InsertGeofence,
+  LocationTracking,
+  InsertLocationTracking,
+  GeofenceEvent,
+  InsertGeofenceEvent,
+  Announcement,
+  InsertAnnouncement,
+  PickupZone,
+  InsertPickupZone,
+  SystemSetting,
+  InsertSystemSetting,
+} from "@shared/schema";
+import { randomUUID } from "crypto";
+import { drizzle } from "drizzle-orm/node-postgres";
+import type { NodePgDatabase } from "drizzle-orm/node-postgres";
+import pg from "pg";
+import { and, desc, eq, inArray } from "drizzle-orm";
+
+const { Pool } = pg;
+import { config } from "./config";
+
+const dbSchema = {
+  parents: schema.parents,
+  children: schema.children,
+  checkInEvents: schema.checkInEvents,
+  teachers: schema.teachers,
+  authorizedPickupPersons: schema.authorizedPickupPersons,
+  admins: schema.admins,
+  geofences: schema.geofences,
+  locationTracking: schema.locationTracking,
+  geofenceEvents: schema.geofenceEvents,
+  announcements: schema.announcements,
+  pickupZones: schema.pickupZones,
+  systemSettings: schema.systemSettings,
+};
+
+export interface IStorage {
+  // Parent methods
+  getParent(id: string): Promise<Parent | undefined>;
+  getParentByEmail(email: string): Promise<Parent | undefined>;
+  createParent(parent: InsertParent): Promise<Parent>;
+
+  // Teacher methods
+  getTeacher(id: string): Promise<Teacher | undefined>;
+  getTeacherByEmail(email: string): Promise<Teacher | undefined>;
+  createTeacher(teacher: InsertTeacher): Promise<Teacher>;
+
+  // Child methods
+  getChild(id: string): Promise<Child | undefined>;
+  getChildrenByParent(parentId: string): Promise<Child[]>;
+  getChildByNameAndParent(name: string, parentId: string): Promise<Child | undefined>;
+  getAllChildren(): Promise<Child[]>;
+  createChild(child: InsertChild): Promise<Child>;
+
+  // Check-in event methods
+  getCheckInEvent(id: string): Promise<CheckInEvent | undefined>;
+  getActiveCheckIns(): Promise<CheckInEvent[]>;
+  getActiveCheckInByChild(childId: string): Promise<CheckInEvent | undefined>;
+  getActiveCheckInsWithChildren(): Promise<Array<CheckInEvent & { child: Child }>>;
+  createCheckInEvent(event: InsertCheckInEvent): Promise<CheckInEvent>;
+  dismissCheckInEvent(id: string): Promise<CheckInEvent | undefined>;
+  
+  // Authorized pickup person methods
+  getAuthorizedPickupPerson(id: string): Promise<AuthorizedPickupPerson | undefined>;
+  getAuthorizedPickupPersonsByParent(parentId: string): Promise<AuthorizedPickupPerson[]>;
+  createAuthorizedPickupPerson(person: InsertAuthorizedPickupPerson): Promise<AuthorizedPickupPerson>;
+  updateAuthorizedPickupPerson(id: string, isActive: boolean): Promise<AuthorizedPickupPerson | undefined>;
+  deleteAuthorizedPickupPerson(id: string): Promise<boolean>;
+  verifyPickupCode(parentId: string, verificationCode: string): Promise<AuthorizedPickupPerson | undefined>;
+  
+  // Admin methods
+  getAdminByEmail(email: string): Promise<Admin | undefined>;
+  createAdmin(admin: InsertAdmin): Promise<Admin>;
+  
+  // Analytics methods
+  getDismissalHistory(startDate?: Date, endDate?: Date): Promise<CheckInEvent[]>;
+  getDismissalAnalytics(): Promise<{
+    totalDismissals: number;
+    averageWaitTime: number;
+    dailyStats: Array<{ date: string; count: number; avgWaitTime: number }>;
+    hourlyDistribution: Array<{ hour: number; count: number }>;
+    checkedInByStats: { parent: number; authorized_pickup: number };
+  }>;
+  
+  // Helper methods
+  getChildren(ids: string[]): Promise<Child[]>;
+  
+  // Geofence methods
+  getGeofences(): Promise<Geofence[]>;
+  getActiveGeofences(): Promise<Geofence[]>;
+  createGeofence(geofence: InsertGeofence): Promise<Geofence>;
+  updateGeofence(id: string, updates: Partial<InsertGeofence>): Promise<Geofence | undefined>;
+  deleteGeofence(id: string): Promise<boolean>;
+  
+  // Location tracking methods
+  recordLocation(tracking: InsertLocationTracking): Promise<LocationTracking>;
+  getLocationHistory(sessionId: string): Promise<LocationTracking[]>;
+  getLatestLocation(sessionId: string): Promise<LocationTracking | undefined>;
+  
+  // Geofence event methods
+  recordGeofenceEvent(event: InsertGeofenceEvent): Promise<GeofenceEvent>;
+  getGeofenceEvents(sessionId: string): Promise<GeofenceEvent[]>;
+
+  // Announcement methods
+  getAnnouncements(): Promise<Announcement[]>;
+  getActiveAnnouncements(): Promise<Announcement[]>;
+  getAnnouncement(id: string): Promise<Announcement | undefined>;
+  createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement>;
+  updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement | undefined>;
+  deleteAnnouncement(id: string): Promise<boolean>;
+
+  // Pickup zone methods
+  getPickupZones(): Promise<PickupZone[]>;
+  getActivePickupZones(): Promise<PickupZone[]>;
+  getPickupZone(id: string): Promise<PickupZone | undefined>;
+  createPickupZone(zone: InsertPickupZone): Promise<PickupZone>;
+  updatePickupZone(id: string, updates: Partial<Omit<PickupZone, 'id' | 'createdAt'>>): Promise<PickupZone | undefined>;
+  deletePickupZone(id: string): Promise<boolean>;
+
+  // System settings methods
+  getSystemSettings(): Promise<SystemSetting[]>;
+  getSystemSettingsByCategory(category: string): Promise<SystemSetting[]>;
+  getSystemSetting(key: string): Promise<SystemSetting | undefined>;
+  createSystemSetting(setting: InsertSystemSetting): Promise<SystemSetting>;
+  updateSystemSetting(key: string, value: string, updatedBy: string): Promise<SystemSetting | undefined>;
+  deleteSystemSetting(key: string): Promise<boolean>;
+}
+
+export class PostgresStorage implements IStorage {
+  private pool: Pool;
+  private db: NodePgDatabase<typeof dbSchema>;
+
+  public verificationSessions = new Map<string, any>();
+
+  constructor(connectionString: string) {
+    this.pool = new Pool({ connectionString });
+    this.db = drizzle(this.pool, { schema: dbSchema });
+
+    void this.ensureDefaultGeofence().catch((error) => {
+      console.error("[storage] Failed to ensure default geofence", error);
+    });
+  }
+
+  async getParent(id: string): Promise<Parent | undefined> {
+    const [parent] = await this.db
+      .select()
+      .from(schema.parents)
+      .where(eq(schema.parents.id, id));
+    return parent;
+  }
+
+  async getParentByEmail(email: string): Promise<Parent | undefined> {
+    const [parent] = await this.db
+      .select()
+      .from(schema.parents)
+      .where(eq(schema.parents.email, email));
+    return parent;
+  }
+
+  async createParent(insertParent: InsertParent): Promise<Parent> {
+    const [parent] = await this.db
+      .insert(schema.parents)
+      .values({
+        ...insertParent,
+        role: "parent",
+      })
+      .returning();
+
+    return parent;
+  }
+
+  async getTeacher(id: string): Promise<Teacher | undefined> {
+    const [teacher] = await this.db
+      .select()
+      .from(schema.teachers)
+      .where(eq(schema.teachers.id, id));
+    return teacher;
+  }
+
+  async getTeacherByEmail(email: string): Promise<Teacher | undefined> {
+    const [teacher] = await this.db
+      .select()
+      .from(schema.teachers)
+      .where(eq(schema.teachers.email, email));
+    return teacher;
+  }
+
+  async createTeacher(insertTeacher: InsertTeacher): Promise<Teacher> {
+    const [teacher] = await this.db
+      .insert(schema.teachers)
+      .values({
+        ...insertTeacher,
+        role: "teacher",
+      })
+      .returning();
+    return teacher;
+  }
+
+  async getChild(id: string): Promise<Child | undefined> {
+    const [child] = await this.db
+      .select()
+      .from(schema.children)
+      .where(eq(schema.children.id, id));
+    return child;
+  }
+
+  async getChildrenByParent(parentId: string): Promise<Child[]> {
+    return this.db
+      .select()
+      .from(schema.children)
+      .where(eq(schema.children.parentId, parentId));
+  }
+
+  async getChildByNameAndParent(name: string, parentId: string): Promise<Child | undefined> {
+    const [child] = await this.db
+      .select()
+      .from(schema.children)
+      .where(
+        and(
+          eq(schema.children.name, name),
+          eq(schema.children.parentId, parentId)
+        )
+      );
+    return child;
+  }
+
+  async getAllChildren(): Promise<Child[]> {
+    return this.db.select().from(schema.children);
+  }
+
+  async createChild(insertChild: InsertChild): Promise<Child> {
+    const [child] = await this.db
+      .insert(schema.children)
+      .values(insertChild)
+      .returning();
+    return child;
+  }
+
+  async getCheckInEvent(id: string): Promise<CheckInEvent | undefined> {
+    const [event] = await this.db
+      .select()
+      .from(schema.checkInEvents)
+      .where(eq(schema.checkInEvents.id, id));
+    return event;
+  }
+
+  async getActiveCheckIns(): Promise<CheckInEvent[]> {
+    return this.db
+      .select()
+      .from(schema.checkInEvents)
+      .where(eq(schema.checkInEvents.status, "checked_in"));
+  }
+
+  async getActiveCheckInByChild(childId: string): Promise<CheckInEvent | undefined> {
+    const [event] = await this.db
+      .select()
+      .from(schema.checkInEvents)
+      .where(
+        and(
+          eq(schema.checkInEvents.childId, childId),
+          eq(schema.checkInEvents.status, "checked_in"),
+        ),
+      );
+    return event;
+  }
+
+  async getActiveCheckInsWithChildren(): Promise<Array<CheckInEvent & { child: Child }>> {
+    const rows = await this.db
+      .select({
+        event: schema.checkInEvents,
+        child: schema.children,
+      })
+      .from(schema.checkInEvents)
+      .innerJoin(schema.children, eq(schema.checkInEvents.childId, schema.children.id))
+      .where(eq(schema.checkInEvents.status, "checked_in"));
+
+    return rows.map(({ event, child }) => ({ ...event, child }));
+  }
+
+  async createCheckInEvent(insertEvent: InsertCheckInEvent): Promise<CheckInEvent> {
+    return this.db.transaction(async (tx) => {
+      const [child] = await tx
+        .select()
+        .from(schema.children)
+        .where(eq(schema.children.id, insertEvent.childId));
+
+      if (!child) {
+        throw new Error("Child not found");
+      }
+
+      if (child.parentId !== insertEvent.parentId) {
+        throw new Error("Child does not belong to this parent");
+      }
+
+      const [existing] = await tx
+        .select()
+        .from(schema.checkInEvents)
+        .where(
+          and(
+            eq(schema.checkInEvents.childId, insertEvent.childId),
+            eq(schema.checkInEvents.status, "checked_in"),
+          ),
+        );
+
+      if (existing) {
+        return existing;
+      }
+
+      const now = new Date();
+
+      const [event] = await tx
+        .insert(schema.checkInEvents)
+        .values({
+          ...insertEvent,
+          status: "checked_in",
+          checkedInAt: now,
+          dismissedAt: null,
+          checkedInBy: insertEvent.checkedInBy ?? "parent",
+          checkedInByName: insertEvent.checkedInByName ?? null,
+          authorizedPickupPersonId: insertEvent.authorizedPickupPersonId ?? null,
+          waitTimeMinutes: null,
+          dayOfWeek: now.toLocaleDateString("en-US", { weekday: "long" }),
+          hourOfDay: now.getHours().toString(),
+        })
+        .returning();
+
+      return event;
+    });
+  }
+
+  async dismissCheckInEvent(id: string): Promise<CheckInEvent | undefined> {
+    return this.db.transaction(async (tx) => {
+      const [event] = await tx
+        .select()
+        .from(schema.checkInEvents)
+        .where(eq(schema.checkInEvents.id, id));
+
+      if (!event) {
+        return undefined;
+      }
+
+      const dismissedAt = new Date();
+      const waitTimeMinutes = Math.round(
+        (dismissedAt.getTime() - event.checkedInAt.getTime()) / (1000 * 60),
+      );
+
+      const [updated] = await tx
+        .update(schema.checkInEvents)
+        .set({
+          status: "dismissed",
+          dismissedAt,
+          waitTimeMinutes: waitTimeMinutes.toString(),
+        })
+        .where(eq(schema.checkInEvents.id, id))
+        .returning();
+
+      return updated;
+    });
+  }
+
+  async getAuthorizedPickupPerson(id: string): Promise<AuthorizedPickupPerson | undefined> {
+    const [person] = await this.db
+      .select()
+      .from(schema.authorizedPickupPersons)
+      .where(eq(schema.authorizedPickupPersons.id, id));
+    return person;
+  }
+
+  async getAuthorizedPickupPersonsByParent(parentId: string): Promise<AuthorizedPickupPerson[]> {
+    return this.db
+      .select()
+      .from(schema.authorizedPickupPersons)
+      .where(
+        and(
+          eq(schema.authorizedPickupPersons.parentId, parentId),
+          eq(schema.authorizedPickupPersons.isActive, true),
+        ),
+      );
+  }
+
+  async createAuthorizedPickupPerson(insertPerson: InsertAuthorizedPickupPerson): Promise<AuthorizedPickupPerson> {
+    const [existing] = await this.db
+      .select()
+      .from(schema.authorizedPickupPersons)
+      .where(
+        and(
+          eq(schema.authorizedPickupPersons.parentId, insertPerson.parentId),
+          eq(schema.authorizedPickupPersons.verificationCode, insertPerson.verificationCode),
+          eq(schema.authorizedPickupPersons.isActive, true),
+        ),
+      );
+
+    if (existing) {
+      throw new Error("Verification code already exists for this parent");
+    }
+
+    const [person] = await this.db
+      .insert(schema.authorizedPickupPersons)
+      .values({
+        ...insertPerson,
+        isActive: true,
+      })
+      .returning();
+
+    return person;
+  }
+
+  async updateAuthorizedPickupPerson(id: string, isActive: boolean): Promise<AuthorizedPickupPerson | undefined> {
+    const [person] = await this.db
+      .update(schema.authorizedPickupPersons)
+      .set({ isActive })
+      .where(eq(schema.authorizedPickupPersons.id, id))
+      .returning();
+
+    return person;
+  }
+
+  async deleteAuthorizedPickupPerson(id: string): Promise<boolean> {
+    const deleted = await this.db
+      .delete(schema.authorizedPickupPersons)
+      .where(eq(schema.authorizedPickupPersons.id, id))
+      .returning({ id: schema.authorizedPickupPersons.id });
+
+    return deleted.length > 0;
+  }
+
+  async verifyPickupCode(parentId: string, verificationCode: string): Promise<AuthorizedPickupPerson | undefined> {
+    const [person] = await this.db
+      .select()
+      .from(schema.authorizedPickupPersons)
+      .where(
+        and(
+          eq(schema.authorizedPickupPersons.parentId, parentId),
+          eq(schema.authorizedPickupPersons.verificationCode, verificationCode),
+          eq(schema.authorizedPickupPersons.isActive, true),
+        ),
+      );
+
+    return person;
+  }
+
+  async getAdminByEmail(email: string): Promise<Admin | undefined> {
+    const [admin] = await this.db
+      .select()
+      .from(schema.admins)
+      .where(eq(schema.admins.email, email));
+    return admin;
+  }
+
+  async createAdmin(insertAdmin: InsertAdmin): Promise<Admin> {
+    const [admin] = await this.db
+      .insert(schema.admins)
+      .values({
+        ...insertAdmin,
+        role: "admin",
+      })
+      .returning();
+
+    return admin;
+  }
+
+  async getDismissalHistory(startDate?: Date, endDate?: Date): Promise<CheckInEvent[]> {
+    const events = await this.db
+      .select()
+      .from(schema.checkInEvents)
+      .where(eq(schema.checkInEvents.status, "dismissed"));
+
+    const filtered = events.filter((event) => {
+      const referenceDate = event.dismissedAt ?? event.checkedInAt;
+      if (startDate && referenceDate < startDate) {
+        return false;
+      }
+      if (endDate && referenceDate > endDate) {
+        return false;
+      }
+      return true;
+    });
+
+    return filtered.sort((a, b) => {
+      const dateA = (a.dismissedAt ?? a.checkedInAt).getTime();
+      const dateB = (b.dismissedAt ?? b.checkedInAt).getTime();
+      return dateB - dateA;
+    });
+  }
+
+  async getDismissalAnalytics(): Promise<{
+    totalDismissals: number;
+    averageWaitTime: number;
+    dailyStats: Array<{ date: string; count: number; avgWaitTime: number }>;
+    hourlyDistribution: Array<{ hour: number; count: number }>;
+    checkedInByStats: { parent: number; authorized_pickup: number };
+  }> {
+    const dismissedEvents = await this.getDismissalHistory();
+
+    const totalDismissals = dismissedEvents.length;
+
+    const totalWaitTime = dismissedEvents.reduce((sum, event) => {
+      const waitTime = parseInt(event.waitTimeMinutes ?? "0", 10);
+      return sum + (Number.isNaN(waitTime) ? 0 : waitTime);
+    }, 0);
+
+    const averageWaitTime = totalDismissals > 0 ? Math.round(totalWaitTime / totalDismissals) : 0;
+
+    const dailyStatsRecord: Record<string, { count: number; totalWaitTime: number }> = {};
+    const last30Days = new Date();
+    last30Days.setDate(last30Days.getDate() - 30);
+
+    dismissedEvents
+      .filter((event) => event.checkedInAt >= last30Days)
+      .forEach((event) => {
+        const dateKey = event.checkedInAt.toISOString().split("T")[0];
+        if (!dailyStatsRecord[dateKey]) {
+          dailyStatsRecord[dateKey] = { count: 0, totalWaitTime: 0 };
+        }
+        dailyStatsRecord[dateKey].count += 1;
+        const waitTime = parseInt(event.waitTimeMinutes ?? "0", 10);
+        dailyStatsRecord[dateKey].totalWaitTime += Number.isNaN(waitTime) ? 0 : waitTime;
+      });
+
+    const dailyStats = Object.entries(dailyStatsRecord)
+      .map(([date, stats]) => ({
+        date,
+        count: stats.count,
+        avgWaitTime: stats.count > 0 ? Math.round(stats.totalWaitTime / stats.count) : 0,
+      }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    const hourlyDistributionMap: Record<number, number> = {};
+    for (let hour = 0; hour < 24; hour++) {
+      hourlyDistributionMap[hour] = 0;
+    }
+
+    dismissedEvents.forEach((event) => {
+      const hour = parseInt(event.hourOfDay ?? "0", 10);
+      if (!Number.isNaN(hour) && hour >= 0 && hour < 24) {
+        hourlyDistributionMap[hour] += 1;
+      }
+    });
+
+    const hourlyDistribution = Object.entries(hourlyDistributionMap).map(([hour, count]) => ({
+      hour: Number(hour),
+      count,
+    }));
+
+    const checkedInByStats = {
+      parent: 0,
+      authorized_pickup: 0,
+    } as { parent: number; authorized_pickup: number };
+
+    dismissedEvents.forEach((event) => {
+      if (event.checkedInBy === "parent") {
+        checkedInByStats.parent += 1;
+      }
+      if (event.checkedInBy === "authorized_pickup") {
+        checkedInByStats.authorized_pickup += 1;
+      }
+    });
+
+    return {
+      totalDismissals,
+      averageWaitTime,
+      dailyStats,
+      hourlyDistribution,
+      checkedInByStats,
+    };
+  }
+
+  async getChildren(ids: string[]): Promise<Child[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+
+    return this.db
+      .select()
+      .from(schema.children)
+      .where(inArray(schema.children.id, ids));
+  }
+
+  async getGeofences(): Promise<Geofence[]> {
+    return this.db.select().from(schema.geofences);
+  }
+
+  async getActiveGeofences(): Promise<Geofence[]> {
+    return this.db
+      .select()
+      .from(schema.geofences)
+      .where(eq(schema.geofences.isActive, true));
+  }
+
+  async createGeofence(insertGeofence: InsertGeofence): Promise<Geofence> {
+    const [geofence] = await this.db
+      .insert(schema.geofences)
+      .values({
+        ...insertGeofence,
+        type: insertGeofence.type ?? "pickup_zone",
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+
+    return geofence;
+  }
+
+  async updateGeofence(id: string, updates: Partial<InsertGeofence>): Promise<Geofence | undefined> {
+    const [geofence] = await this.db
+      .update(schema.geofences)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.geofences.id, id))
+      .returning();
+
+    return geofence;
+  }
+
+  async deleteGeofence(id: string): Promise<boolean> {
+    const deleted = await this.db
+      .delete(schema.geofences)
+      .where(eq(schema.geofences.id, id))
+      .returning({ id: schema.geofences.id });
+
+    return deleted.length > 0;
+  }
+
+  async recordLocation(insertTracking: InsertLocationTracking): Promise<LocationTracking> {
+    const [tracking] = await this.db
+      .insert(schema.locationTracking)
+      .values({
+        ...insertTracking,
+        timestamp: new Date(),
+      })
+      .returning();
+
+    return tracking;
+  }
+
+  async getLocationHistory(sessionId: string): Promise<LocationTracking[]> {
+    return this.db
+      .select()
+      .from(schema.locationTracking)
+      .where(eq(schema.locationTracking.sessionId, sessionId))
+      .orderBy(desc(schema.locationTracking.timestamp));
+  }
+
+  async getLatestLocation(sessionId: string): Promise<LocationTracking | undefined> {
+    const [location] = await this.db
+      .select()
+      .from(schema.locationTracking)
+      .where(eq(schema.locationTracking.sessionId, sessionId))
+      .orderBy(desc(schema.locationTracking.timestamp))
+      .limit(1);
+    return location;
+  }
+
+  async recordGeofenceEvent(insertEvent: InsertGeofenceEvent): Promise<GeofenceEvent> {
+    const [event] = await this.db
+      .insert(schema.geofenceEvents)
+      .values({
+        ...insertEvent,
+        timestamp: new Date(),
+      })
+      .returning();
+
+    return event;
+  }
+
+  async getGeofenceEvents(sessionId: string): Promise<GeofenceEvent[]> {
+    return this.db
+      .select()
+      .from(schema.geofenceEvents)
+      .where(eq(schema.geofenceEvents.sessionId, sessionId))
+      .orderBy(desc(schema.geofenceEvents.timestamp));
+  }
+
+  // Announcement methods
+  async getAnnouncements(): Promise<Announcement[]> {
+    return this.db
+      .select()
+      .from(schema.announcements)
+      .orderBy(desc(schema.announcements.createdAt));
+  }
+
+  async getActiveAnnouncements(): Promise<Announcement[]> {
+    const now = new Date();
+    return this.db
+      .select()
+      .from(schema.announcements)
+      .where(
+        and(
+          eq(schema.announcements.isActive, true),
+          eq(schema.announcements.isActive, true)
+        )
+      )
+      .orderBy(desc(schema.announcements.createdAt));
+  }
+
+  async getAnnouncement(id: string): Promise<Announcement | undefined> {
+    const [announcement] = await this.db
+      .select()
+      .from(schema.announcements)
+      .where(eq(schema.announcements.id, id));
+    return announcement;
+  }
+
+  async createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement> {
+    const [created] = await this.db
+      .insert(schema.announcements)
+      .values(announcement)
+      .returning();
+    return created;
+  }
+
+  async updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement | undefined> {
+    const [updated] = await this.db
+      .update(schema.announcements)
+      .set(updates)
+      .where(eq(schema.announcements.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteAnnouncement(id: string): Promise<boolean> {
+    const result = await this.db
+      .delete(schema.announcements)
+      .where(eq(schema.announcements.id, id));
+    return true;
+  }
+
+  // Pickup zone methods
+  async getPickupZones(): Promise<PickupZone[]> {
+    return await this.db
+      .select()
+      .from(schema.pickupZones)
+      .orderBy(desc(schema.pickupZones.createdAt));
+  }
+
+  async getActivePickupZones(): Promise<PickupZone[]> {
+    return await this.db
+      .select()
+      .from(schema.pickupZones)
+      .where(eq(schema.pickupZones.isActive, true))
+      .orderBy(desc(schema.pickupZones.createdAt));
+  }
+
+  async getPickupZone(id: string): Promise<PickupZone | undefined> {
+    const [zone] = await this.db
+      .select()
+      .from(schema.pickupZones)
+      .where(eq(schema.pickupZones.id, id));
+    return zone;
+  }
+
+  async createPickupZone(zone: InsertPickupZone): Promise<PickupZone> {
+    const [newZone] = await this.db
+      .insert(schema.pickupZones)
+      .values(zone)
+      .returning();
+    return newZone;
+  }
+
+  async updatePickupZone(id: string, updates: Partial<Omit<PickupZone, 'id' | 'createdAt'>>): Promise<PickupZone | undefined> {
+    const [updated] = await this.db
+      .update(schema.pickupZones)
+      .set(updates)
+      .where(eq(schema.pickupZones.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deletePickupZone(id: string): Promise<boolean> {
+    await this.db
+      .delete(schema.pickupZones)
+      .where(eq(schema.pickupZones.id, id));
+    return true;
+  }
+
+  // System settings methods
+  async getSystemSettings(): Promise<SystemSetting[]> {
+    return await this.db
+      .select()
+      .from(schema.systemSettings)
+      .orderBy(schema.systemSettings.category, schema.systemSettings.settingKey);
+  }
+
+  async getSystemSettingsByCategory(category: string): Promise<SystemSetting[]> {
+    return await this.db
+      .select()
+      .from(schema.systemSettings)
+      .where(eq(schema.systemSettings.category, category))
+      .orderBy(schema.systemSettings.settingKey);
+  }
+
+  async getSystemSetting(key: string): Promise<SystemSetting | undefined> {
+    const [setting] = await this.db
+      .select()
+      .from(schema.systemSettings)
+      .where(eq(schema.systemSettings.settingKey, key))
+      .limit(1);
+    return setting;
+  }
+
+  async createSystemSetting(setting: InsertSystemSetting): Promise<SystemSetting> {
+    const [newSetting] = await this.db
+      .insert(schema.systemSettings)
+      .values(setting)
+      .returning();
+    return newSetting;
+  }
+
+  async updateSystemSetting(key: string, value: string, updatedBy: string): Promise<SystemSetting | undefined> {
+    const [updated] = await this.db
+      .update(schema.systemSettings)
+      .set({
+        settingValue: value,
+        updatedBy,
+        updatedAt: new Date()
+      })
+      .where(eq(schema.systemSettings.settingKey, key))
+      .returning();
+    return updated;
+  }
+
+  async deleteSystemSetting(key: string): Promise<boolean> {
+    await this.db
+      .delete(schema.systemSettings)
+      .where(eq(schema.systemSettings.settingKey, key));
+    return true;
+  }
+
+  private async ensureDefaultGeofence(): Promise<void> {
+    const [existing] = await this.db
+      .select({ id: schema.geofences.id })
+      .from(schema.geofences)
+      .where(eq(schema.geofences.id, "default-pickup-zone"));
+
+    if (existing) {
+      return;
+    }
+
+    await this.db
+      .insert(schema.geofences)
+      .values({
+        id: "default-pickup-zone",
+        name: "Main School Pickup Zone",
+        type: "pickup_zone",
+        centerLat: 40.7128,
+        centerLng: -74.006,
+        radius: 200,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .onConflictDoNothing({ target: schema.geofences.id });
+  }
+}
+
+export class MemStorage implements IStorage {
+  private parents: Map<string, Parent>;
+  private teachers: Map<string, Teacher>;
+  private children: Map<string, Child>;
+  private checkInEvents: Map<string, CheckInEvent>;
+  private authorizedPickupPersons: Map<string, AuthorizedPickupPerson>;
+  private admins: Map<string, Admin>;
+  private geofences: Map<string, Geofence>;
+  private locationTracking: Map<string, LocationTracking>;
+  private geofenceEvents: Map<string, GeofenceEvent>;
+  private announcements: Map<string, Announcement>;
+  private pickupZones: Map<string, PickupZone>;
+  private systemSettings: Map<string, SystemSetting>;
+
+  // Add verification sessions storage for WebSocket authentication
+  public verificationSessions = new Map<string, any>();
+
+  constructor() {
+    this.parents = new Map();
+    this.teachers = new Map();
+    this.children = new Map();
+    this.checkInEvents = new Map();
+    this.authorizedPickupPersons = new Map();
+    this.admins = new Map();
+    this.geofences = new Map();
+    this.locationTracking = new Map();
+    this.geofenceEvents = new Map();
+    this.announcements = new Map();
+    this.pickupZones = new Map();
+    this.systemSettings = new Map();
+
+    // Initialize default geofence for school pickup zone
+    this.initializeDefaultGeofences();
+  }
+
+  // Parent methods
+  async getParent(id: string): Promise<Parent | undefined> {
+    return this.parents.get(id);
+  }
+
+  async getParentByEmail(email: string): Promise<Parent | undefined> {
+    return Array.from(this.parents.values()).find(
+      (parent) => parent.email === email,
+    );
+  }
+
+  async createParent(insertParent: InsertParent): Promise<Parent> {
+    const id = randomUUID();
+    const parent: Parent = { ...insertParent, id, role: "parent" };
+    this.parents.set(id, parent);
+    return parent;
+  }
+
+  // Teacher methods
+  async getTeacher(id: string): Promise<Teacher | undefined> {
+    return this.teachers.get(id);
+  }
+
+  async getTeacherByEmail(email: string): Promise<Teacher | undefined> {
+    return Array.from(this.teachers.values()).find(
+      (teacher) => teacher.email === email,
+    );
+  }
+
+  async createTeacher(insertTeacher: InsertTeacher): Promise<Teacher> {
+    const id = randomUUID();
+    const teacher: Teacher = { ...insertTeacher, id, role: "teacher" };
+    this.teachers.set(id, teacher);
+    return teacher;
+  }
+
+  // Child methods
+  async getChild(id: string): Promise<Child | undefined> {
+    return this.children.get(id);
+  }
+
+  async getChildrenByParent(parentId: string): Promise<Child[]> {
+    return Array.from(this.children.values()).filter(
+      (child) => child.parentId === parentId,
+    );
+  }
+
+  async getChildByNameAndParent(name: string, parentId: string): Promise<Child | undefined> {
+    return Array.from(this.children.values()).find(
+      (child) => child.name === name && child.parentId === parentId,
+    );
+  }
+
+  async getAllChildren(): Promise<Child[]> {
+    return Array.from(this.children.values());
+  }
+
+  async createChild(insertChild: InsertChild): Promise<Child> {
+    const id = randomUUID();
+    const child: Child = { ...insertChild, id };
+    this.children.set(id, child);
+    return child;
+  }
+
+  // Check-in event methods
+  async getCheckInEvent(id: string): Promise<CheckInEvent | undefined> {
+    return this.checkInEvents.get(id);
+  }
+
+  async getActiveCheckIns(): Promise<CheckInEvent[]> {
+    return Array.from(this.checkInEvents.values()).filter(
+      (event) => event.status === "checked_in",
+    );
+  }
+
+  async getActiveCheckInByChild(childId: string): Promise<CheckInEvent | undefined> {
+    return Array.from(this.checkInEvents.values()).find(
+      (event) => event.childId === childId && event.status === "checked_in",
+    );
+  }
+
+  async getActiveCheckInsWithChildren(): Promise<Array<CheckInEvent & { child: Child }>> {
+    const activeEvents = await this.getActiveCheckIns();
+    const result = [];
+    
+    for (const event of activeEvents) {
+      const child = await this.getChild(event.childId);
+      if (child) {
+        result.push({ ...event, child });
+      }
+    }
+    
+    return result;
+  }
+
+  async createCheckInEvent(insertEvent: InsertCheckInEvent): Promise<CheckInEvent> {
+    // Verify child exists and belongs to parent
+    const child = await this.getChild(insertEvent.childId);
+    if (!child) {
+      throw new Error("Child not found");
+    }
+    
+    if (child.parentId !== insertEvent.parentId) {
+      throw new Error("Child does not belong to this parent");
+    }
+    
+    // Check for existing active check-in (idempotency)
+    const existingCheckIn = await this.getActiveCheckInByChild(insertEvent.childId);
+    if (existingCheckIn) {
+      return existingCheckIn; // Return existing instead of creating duplicate
+    }
+    
+    const id = randomUUID();
+    const now = new Date();
+    const event: CheckInEvent = { 
+      ...insertEvent, 
+      id, 
+      status: "checked_in",
+      checkedInAt: now,
+      dismissedAt: null,
+      // Set analytics fields with defaults
+      checkedInBy: insertEvent.checkedInBy || "parent",
+      checkedInByName: insertEvent.checkedInByName || null,
+      authorizedPickupPersonId: insertEvent.authorizedPickupPersonId || null,
+      waitTimeMinutes: null,
+      dayOfWeek: now.toLocaleDateString('en-US', { weekday: 'long' }),
+      hourOfDay: now.getHours().toString()
+    };
+    this.checkInEvents.set(id, event);
+    return event;
+  }
+
+  // Helper methods
+  async getChildren(ids: string[]): Promise<Child[]> {
+    return ids.map(id => this.children.get(id)).filter((child): child is Child => child !== undefined);
+  }
+
+  async dismissCheckInEvent(id: string): Promise<CheckInEvent | undefined> {
+    const event = this.checkInEvents.get(id);
+    if (event) {
+      const dismissedAt = new Date();
+      const waitTimeMinutes = Math.round((dismissedAt.getTime() - event.checkedInAt.getTime()) / (1000 * 60));
+      
+      const updatedEvent: CheckInEvent = {
+        ...event,
+        status: "dismissed",
+        dismissedAt,
+        waitTimeMinutes: waitTimeMinutes.toString()
+      };
+      this.checkInEvents.set(id, updatedEvent);
+      return updatedEvent;
+    }
+    return undefined;
+  }
+
+  // Authorized pickup person methods
+  async getAuthorizedPickupPerson(id: string): Promise<AuthorizedPickupPerson | undefined> {
+    return this.authorizedPickupPersons.get(id);
+  }
+
+  async getAuthorizedPickupPersonsByParent(parentId: string): Promise<AuthorizedPickupPerson[]> {
+    return Array.from(this.authorizedPickupPersons.values()).filter(
+      (person) => person.parentId === parentId && person.isActive === true
+    );
+  }
+
+  async createAuthorizedPickupPerson(insertPerson: InsertAuthorizedPickupPerson): Promise<AuthorizedPickupPerson> {
+    // Check for duplicate verification codes for this parent
+    const existingCode = Array.from(this.authorizedPickupPersons.values()).find(
+      (person) => person.parentId === insertPerson.parentId && 
+                  person.verificationCode === insertPerson.verificationCode &&
+                  person.isActive === true
+    );
+    
+    if (existingCode) {
+      throw new Error("Verification code already exists for this parent");
+    }
+
+    const id = randomUUID();
+    const person: AuthorizedPickupPerson = { 
+      ...insertPerson, 
+      id, 
+      isActive: true,
+      createdAt: new Date()
+    };
+    this.authorizedPickupPersons.set(id, person);
+    return person;
+  }
+
+  async updateAuthorizedPickupPerson(id: string, isActive: boolean): Promise<AuthorizedPickupPerson | undefined> {
+    const person = this.authorizedPickupPersons.get(id);
+    if (person) {
+      const updatedPerson: AuthorizedPickupPerson = {
+        ...person,
+        isActive: isActive
+      };
+      this.authorizedPickupPersons.set(id, updatedPerson);
+      return updatedPerson;
+    }
+    return undefined;
+  }
+
+  async deleteAuthorizedPickupPerson(id: string): Promise<boolean> {
+    return this.authorizedPickupPersons.delete(id);
+  }
+
+  async verifyPickupCode(parentId: string, verificationCode: string): Promise<AuthorizedPickupPerson | undefined> {
+    return Array.from(this.authorizedPickupPersons.values()).find(
+      (person) => person.parentId === parentId && 
+                  person.verificationCode === verificationCode &&
+                  person.isActive === true
+    );
+  }
+
+  // Admin methods
+  async getAdminByEmail(email: string): Promise<Admin | undefined> {
+    return Array.from(this.admins.values()).find(
+      (admin) => admin.email === email
+    );
+  }
+
+  async createAdmin(insertAdmin: InsertAdmin): Promise<Admin> {
+    const id = randomUUID();
+    const admin: Admin = { 
+      ...insertAdmin, 
+      id, 
+      role: "admin",
+      createdAt: new Date()
+    };
+    this.admins.set(id, admin);
+    return admin;
+  }
+
+  // Analytics methods
+  async getDismissalHistory(startDate?: Date, endDate?: Date): Promise<CheckInEvent[]> {
+    const events = Array.from(this.checkInEvents.values())
+      .filter(event => event.status === "dismissed")
+      .sort((a, b) => {
+        const dateA = a.dismissedAt ? new Date(a.dismissedAt).getTime() : new Date(a.checkedInAt).getTime();
+        const dateB = b.dismissedAt ? new Date(b.dismissedAt).getTime() : new Date(b.checkedInAt).getTime();
+        return dateB - dateA;
+      });
+
+    if (!startDate && !endDate) {
+      return events;
+    }
+
+    return events.filter(event => {
+      // Use dismissedAt if available, fallback to checkedInAt
+      const eventDate = event.dismissedAt ? new Date(event.dismissedAt) : new Date(event.checkedInAt);
+      if (startDate && eventDate < startDate) return false;
+      if (endDate && eventDate > endDate) return false;
+      return true;
+    });
+  }
+
+  async getDismissalAnalytics(): Promise<{
+    totalDismissals: number;
+    averageWaitTime: number;
+    dailyStats: Array<{ date: string; count: number; avgWaitTime: number }>;
+    hourlyDistribution: Array<{ hour: number; count: number }>;
+    checkedInByStats: { parent: number; authorized_pickup: number };
+  }> {
+    const dismissedEvents = Array.from(this.checkInEvents.values())
+      .filter(event => event.status === "dismissed" && event.waitTimeMinutes);
+
+    const totalDismissals = dismissedEvents.length;
+    
+    // Calculate average wait time (ensure numeric parsing)
+    const totalWaitTime = dismissedEvents.reduce((sum, event) => {
+      const waitTime = parseInt(event.waitTimeMinutes || "0", 10);
+      return sum + (isNaN(waitTime) ? 0 : waitTime);
+    }, 0);
+    const averageWaitTime = totalDismissals > 0 ? Math.round(totalWaitTime / totalDismissals) : 0;
+
+    // Daily stats - last 30 days
+    const dailyStats: { [key: string]: { count: number; totalWaitTime: number } } = {};
+    const last30Days = new Date();
+    last30Days.setDate(last30Days.getDate() - 30);
+
+    dismissedEvents
+      .filter(event => new Date(event.checkedInAt) >= last30Days)
+      .forEach(event => {
+        const dateKey = new Date(event.checkedInAt).toISOString().split('T')[0];
+        if (!dailyStats[dateKey]) {
+          dailyStats[dateKey] = { count: 0, totalWaitTime: 0 };
+        }
+        dailyStats[dateKey].count++;
+        const waitTime = parseInt(event.waitTimeMinutes || "0", 10);
+        dailyStats[dateKey].totalWaitTime += isNaN(waitTime) ? 0 : waitTime;
+      });
+
+    const dailyStatsArray = Object.entries(dailyStats).map(([date, stats]) => ({
+      date,
+      count: stats.count,
+      avgWaitTime: stats.count > 0 ? Math.round(stats.totalWaitTime / stats.count) : 0
+    })).sort((a, b) => a.date.localeCompare(b.date));
+
+    // Hourly distribution
+    const hourlyDistribution: { [key: number]: number } = {};
+    for (let i = 0; i < 24; i++) {
+      hourlyDistribution[i] = 0;
+    }
+
+    dismissedEvents.forEach(event => {
+      const hour = parseInt(event.hourOfDay || "0");
+      hourlyDistribution[hour]++;
+    });
+
+    const hourlyDistributionArray = Object.entries(hourlyDistribution).map(([hour, count]) => ({
+      hour: parseInt(hour),
+      count
+    }));
+
+    // Checked in by stats
+    const checkedInByStats = {
+      parent: 0,
+      authorized_pickup: 0
+    };
+
+    dismissedEvents.forEach(event => {
+      if (event.checkedInBy === "parent") {
+        checkedInByStats.parent++;
+      } else if (event.checkedInBy === "authorized_pickup") {
+        checkedInByStats.authorized_pickup++;
+      }
+    });
+
+    return {
+      totalDismissals,
+      averageWaitTime,
+      dailyStats: dailyStatsArray,
+      hourlyDistribution: hourlyDistributionArray,
+      checkedInByStats
+    };
+  }
+  
+  private async initializeDefaultGeofences(): Promise<void> {
+    // Create a default school pickup zone geofence
+    const defaultGeofence: Geofence = {
+      id: "default-pickup-zone",
+      name: "Main School Pickup Zone",
+      type: "pickup_zone",
+      centerLat: 40.7128, // Default to NYC coordinates - should be configured by admin
+      centerLng: -74.0060,
+      radius: 200, // 200 meter radius
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
+    
+    this.geofences.set(defaultGeofence.id, defaultGeofence);
+  }
+  
+  // Geofence methods
+  async getGeofences(): Promise<Geofence[]> {
+    return Array.from(this.geofences.values());
+  }
+  
+  async getActiveGeofences(): Promise<Geofence[]> {
+    return Array.from(this.geofences.values()).filter(g => g.isActive);
+  }
+  
+  async createGeofence(insertGeofence: InsertGeofence): Promise<Geofence> {
+    const id = randomUUID();
+    const geofence: Geofence = {
+      ...insertGeofence,
+      id,
+      type: insertGeofence.type || "pickup_zone",
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
+    this.geofences.set(id, geofence);
+    return geofence;
+  }
+  
+  async updateGeofence(id: string, updates: Partial<InsertGeofence>): Promise<Geofence | undefined> {
+    const geofence = this.geofences.get(id);
+    if (geofence) {
+      const updatedGeofence: Geofence = {
+        ...geofence,
+        ...updates,
+        updatedAt: new Date()
+      };
+      this.geofences.set(id, updatedGeofence);
+      return updatedGeofence;
+    }
+    return undefined;
+  }
+  
+  async deleteGeofence(id: string): Promise<boolean> {
+    return this.geofences.delete(id);
+  }
+  
+  // Location tracking methods
+  async recordLocation(insertTracking: InsertLocationTracking): Promise<LocationTracking> {
+    const id = randomUUID();
+    const tracking: LocationTracking = {
+      ...insertTracking,
+      id,
+      accuracy: insertTracking.accuracy || null,
+      isInGeofence: insertTracking.isInGeofence || false,
+      geofenceId: insertTracking.geofenceId || null,
+      timestamp: new Date()
+    };
+    this.locationTracking.set(id, tracking);
+    return tracking;
+  }
+  
+  async getLocationHistory(sessionId: string): Promise<LocationTracking[]> {
+    return Array.from(this.locationTracking.values())
+      .filter(location => location.sessionId === sessionId)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }
+  
+  async getLatestLocation(sessionId: string): Promise<LocationTracking | undefined> {
+    const history = await this.getLocationHistory(sessionId);
+    return history[0]; // First item is most recent due to sorting
+  }
+  
+  // Geofence event methods
+  async recordGeofenceEvent(insertEvent: InsertGeofenceEvent): Promise<GeofenceEvent> {
+    const id = randomUUID();
+    const event: GeofenceEvent = {
+      ...insertEvent,
+      id,
+      timestamp: new Date()
+    };
+    this.geofenceEvents.set(id, event);
+    return event;
+  }
+  
+  async getGeofenceEvents(sessionId: string): Promise<GeofenceEvent[]> {
+    return Array.from(this.geofenceEvents.values())
+      .filter(event => event.sessionId === sessionId)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }
+
+  // Announcement methods
+  async getAnnouncements(): Promise<Announcement[]> {
+    return Array.from(this.announcements.values())
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  async getActiveAnnouncements(): Promise<Announcement[]> {
+    const now = new Date();
+    return Array.from(this.announcements.values())
+      .filter(ann => ann.isActive && (!ann.expiresAt || new Date(ann.expiresAt) > now))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  async getAnnouncement(id: string): Promise<Announcement | undefined> {
+    return this.announcements.get(id);
+  }
+
+  async createAnnouncement(announcement: InsertAnnouncement): Promise<Announcement> {
+    const id = randomUUID();
+    const created: Announcement = {
+      ...announcement,
+      id,
+      createdAt: new Date(),
+      isActive: announcement.isActive ?? true,
+      expiresAt: announcement.expiresAt ?? null,
+    };
+    this.announcements.set(id, created);
+    return created;
+  }
+
+  async updateAnnouncement(id: string, updates: Partial<InsertAnnouncement>): Promise<Announcement | undefined> {
+    const existing = this.announcements.get(id);
+    if (!existing) return undefined;
+
+    const updated: Announcement = {
+      ...existing,
+      ...updates,
+    };
+    this.announcements.set(id, updated);
+    return updated;
+  }
+
+  async deleteAnnouncement(id: string): Promise<boolean> {
+    return this.announcements.delete(id);
+  }
+
+  // Pickup zone methods
+  async getPickupZones(): Promise<PickupZone[]> {
+    return Array.from(this.pickupZones.values())
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  async getActivePickupZones(): Promise<PickupZone[]> {
+    return Array.from(this.pickupZones.values())
+      .filter(zone => zone.isActive)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }
+
+  async getPickupZone(id: string): Promise<PickupZone | undefined> {
+    return this.pickupZones.get(id);
+  }
+
+  async createPickupZone(zone: InsertPickupZone): Promise<PickupZone> {
+    const newZone: PickupZone = {
+      id: randomUUID(),
+      ...zone,
+      isActive: true,
+      createdAt: new Date(),
+    };
+    this.pickupZones.set(newZone.id, newZone);
+    return newZone;
+  }
+
+  async updatePickupZone(id: string, updates: Partial<Omit<PickupZone, 'id' | 'createdAt'>>): Promise<PickupZone | undefined> {
+    const existing = this.pickupZones.get(id);
+    if (!existing) return undefined;
+
+    const updated = { ...existing, ...updates };
+    this.pickupZones.set(id, updated);
+    return updated;
+  }
+
+  async deletePickupZone(id: string): Promise<boolean> {
+    return this.pickupZones.delete(id);
+  }
+
+  // System settings methods
+  async getSystemSettings(): Promise<SystemSetting[]> {
+    return Array.from(this.systemSettings.values()).sort((a, b) => {
+      if (a.category !== b.category) {
+        return a.category.localeCompare(b.category);
+      }
+      return a.settingKey.localeCompare(b.settingKey);
+    });
+  }
+
+  async getSystemSettingsByCategory(category: string): Promise<SystemSetting[]> {
+    return Array.from(this.systemSettings.values())
+      .filter(setting => setting.category === category)
+      .sort((a, b) => a.settingKey.localeCompare(b.settingKey));
+  }
+
+  async getSystemSetting(key: string): Promise<SystemSetting | undefined> {
+    return this.systemSettings.get(key);
+  }
+
+  async createSystemSetting(setting: InsertSystemSetting): Promise<SystemSetting> {
+    const newSetting: SystemSetting = {
+      id: randomUUID(),
+      ...setting,
+      updatedAt: new Date(),
+      createdAt: new Date(),
+    };
+    this.systemSettings.set(newSetting.settingKey, newSetting);
+    return newSetting;
+  }
+
+  async updateSystemSetting(key: string, value: string, updatedBy: string): Promise<SystemSetting | undefined> {
+    const setting = this.systemSettings.get(key);
+    if (!setting) {
+      return undefined;
+    }
+    const updated: SystemSetting = {
+      ...setting,
+      settingValue: value,
+      updatedBy,
+      updatedAt: new Date()
+    };
+    this.systemSettings.set(key, updated);
+    return updated;
+  }
+
+  async deleteSystemSetting(key: string): Promise<boolean> {
+    return this.systemSettings.delete(key);
+  }
+}
+
+console.log('[storage] Initializing storage...');
+console.log('[storage] DATABASE_URL:', config.databaseUrl ? 'SET' : 'NOT SET');
+
+const storageInstance = config.databaseUrl
+  ? (() => {
+      console.log('[storage] Using PostgresStorage with database');
+      return new PostgresStorage(config.databaseUrl);
+    })()
+  : (() => {
+      console.log('[storage] Using MemStorage (in-memory storage)');
+      return new MemStorage();
+    })();
+
+export const storage = storageInstance;
