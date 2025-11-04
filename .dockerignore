@@ -11,3 +11,10 @@ client/dist
 *.jpg
 *.jpeg
 *.log
+README.md
+DEPLOYMENT.md
+IMPLEMENTATION_SUMMARY.md
+SUPER_ADMIN_GUIDE.md
+k8s/
+deploy.sh
+scripts/

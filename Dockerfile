@@ -1,25 +1,59 @@
 # syntax=docker/dockerfile:1
 
-FROM node:20-alpine AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
-
+# Build stage
 FROM node:20-alpine AS build
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+
+# Copy package files
+COPY package.json package-lock.json ./
+
+# Install all dependencies (including dev for build)
+RUN npm ci
+
+# Copy source code
 COPY . .
+
+# Build the application (both client and server)
 RUN npm run build
 
+# Production stage
 FROM node:20-alpine AS runner
 WORKDIR /app
+
+# Set production environment
 ENV NODE_ENV=production
-COPY --from=deps /app/node_modules ./node_modules
+
+# Install only production dependencies
 COPY package.json package-lock.json ./
-COPY drizzle.config.ts ./drizzle.config.ts
-COPY tsconfig.json ./tsconfig.json
+RUN npm ci --omit=dev && npm cache clean --force
+
+# Copy necessary config files
+COPY drizzle.config.ts ./
+COPY tsconfig.json ./
+
+# Copy shared schema
 COPY shared ./shared
+
+# Copy built files from build stage
 COPY --from=build /app/dist ./dist
+
+# Copy migrations
 COPY --from=build /app/migrations ./migrations
-EXPOSE 5000
-CMD ["npm", "run", "start"]
+
+# Create non-root user for security
+RUN addgroup -g 1001 -S nodejs && \
+    adduser -S nodejs -u 1001 && \
+    chown -R nodejs:nodejs /app
+
+# Switch to non-root user
+USER nodejs
+
+# Expose port (configurable via environment)
+EXPOSE 5001
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD node -e "require('http').get('http://localhost:5001/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})" || exit 1
+
+# Start the application
+CMD ["node", "dist/index.js"]

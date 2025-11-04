@@ -27,6 +27,15 @@ function Router() {
       <Route path="/admin-login" component={AdminLogin} />
       <Route path="/admin-dashboard" component={AdminDashboard} />
       <Route path="/admin/:adminId" component={AdminDashboard} />
+
+      {/* School-specific routes */}
+      <Route path="/school/:slug" component={ParentLogin} />
+      <Route path="/school/:slug/teacher-login" component={TeacherLogin} />
+      <Route path="/school/:slug/admin-login" component={AdminLogin} />
+      <Route path="/school/:slug/parent/:parentId" component={ParentDashboard} />
+      <Route path="/school/:slug/teacher/:teacherId" component={TeacherDashboard} />
+      <Route path="/school/:slug/admin/:adminId" component={AdminDashboard} />
+
       <Route path="/privacy-policy" component={PrivacyPolicy} />
       <Route path="/data-rights" component={DataRights} />
       {/* Fallback to 404 */}

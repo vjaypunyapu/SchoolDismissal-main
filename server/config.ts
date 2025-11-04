@@ -16,6 +16,9 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().optional(),
   ADMIN_EMAILS: z.string().optional(),
   DATABASE_URL: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  APP_URL: z.string().optional(),
 });
 
 const parsedEnv = envSchema.safeParse(process.env);
@@ -25,7 +28,7 @@ if (!parsedEnv.success) {
   throw new Error(`Invalid environment configuration:\n${issues.join("\n")}`);
 }
 
-const { NODE_ENV, PORT, SESSION_SECRET, ADMIN_EMAILS, DATABASE_URL } = parsedEnv.data;
+const { NODE_ENV, PORT, SESSION_SECRET, ADMIN_EMAILS, DATABASE_URL, RESEND_API_KEY, EMAIL_FROM, APP_URL } = parsedEnv.data;
 
 const normalizedAdminEmails = (ADMIN_EMAILS ?? "")
   .split(",")
@@ -75,6 +78,9 @@ export const config = {
   adminEmails: normalizedAdminEmails,
   isProduction: NODE_ENV === "production",
   databaseUrl,
+  resendApiKey: RESEND_API_KEY?.trim(),
+  emailFrom: EMAIL_FROM?.trim() || 'School Dismissal <noreply@yourdomain.com>',
+  appUrl: APP_URL?.trim() || 'http://localhost:5001',
 };
 
 export type AppConfig = typeof config;

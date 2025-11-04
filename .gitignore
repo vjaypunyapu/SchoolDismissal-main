@@ -13,3 +13,6 @@ yarn-debug.log*
 yarn-error.log*
 *.tgz
 *.tar.gz
+
+# Kubernetes secrets (never commit)
+k8s/secret.yaml

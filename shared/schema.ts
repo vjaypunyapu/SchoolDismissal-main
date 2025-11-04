@@ -52,6 +52,7 @@ export const teachers = pgTable("teachers", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   role: text("role").notNull().default("teacher"),
+  schoolId: varchar("school_id").notNull(), // teachers must belong to a school
 });
 
 // Authorized pickup persons table
@@ -65,12 +66,31 @@ export const authorizedPickupPersons = pgTable("authorized_pickup_persons", {
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+// Schools table for multi-school support
+export const schools = pgTable("schools", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(), // URL-friendly identifier (e.g., "floris-elementary")
+  address: text("address"),
+  city: text("city"),
+  state: text("state"),
+  zipCode: text("zip_code"),
+  phoneNumber: text("phone_number"),
+  email: text("email"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 // Admin users table for analytics access
 export const admins = pgTable("admins", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   role: text("role").notNull().default("admin"),
+  schoolId: varchar("school_id"), // null for county super admin
+  isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+  isCountySuperAdmin: boolean("is_county_super_admin").notNull().default(false),
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
@@ -274,6 +294,28 @@ export const systemSettings = pgTable("system_settings", {
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+// School customization table for school-specific branding and settings
+export const schoolCustomizations = pgTable("school_customizations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  schoolName: text("school_name").notNull().default("School Dismissal System"),
+  schoolLogo: text("school_logo"), // URL to logo image
+  primaryColor: text("primary_color").notNull().default("#3b82f6"),
+  secondaryColor: text("secondary_color").notNull().default("#10b981"),
+  accentColor: text("accent_color").notNull().default("#f59e0b"),
+  timezone: text("timezone").notNull().default("America/New_York"),
+  contactEmail: text("contact_email"),
+  contactPhone: text("contact_phone"),
+  address: text("address"),
+  dismissalStartTime: text("dismissal_start_time").default("14:30"), // HH:mm format
+  dismissalEndTime: text("dismissal_end_time").default("15:30"),
+  maxWaitTimeMinutes: real("max_wait_time_minutes").default(30),
+  enableGeofencing: boolean("enable_geofencing").notNull().default(true),
+  enableSmsNotifications: boolean("enable_sms_notifications").notNull().default(false),
+  updatedBy: varchar("updated_by"), // Super admin ID who last updated
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 // Insert schemas
 export const insertParentSchema = createInsertSchema(parents).pick({
   email: true,
@@ -301,6 +343,7 @@ export const insertCheckInEventSchema = createInsertSchema(checkInEvents).pick({
 export const insertTeacherSchema = createInsertSchema(teachers).pick({
   email: true,
   name: true,
+  schoolId: true,
 });
 
 export const insertAuthorizedPickupPersonSchema = createInsertSchema(authorizedPickupPersons).pick({
@@ -313,6 +356,9 @@ export const insertAuthorizedPickupPersonSchema = createInsertSchema(authorizedP
 export const insertAdminSchema = createInsertSchema(admins).pick({
   email: true,
   name: true,
+  schoolId: true,
+  isSuperAdmin: true,
+  isCountySuperAdmin: true,
 });
 
 export const insertGeofenceSchema = createInsertSchema(geofences).pick({
@@ -466,6 +512,9 @@ export type InsertAuthorizedPickupPerson = z.infer<typeof insertAuthorizedPickup
 export type AuthorizedPickupPerson = typeof authorizedPickupPersons.$inferSelect;
 
 export type InsertAdmin = z.infer<typeof insertAdminSchema>;
+export type School = typeof schools.$inferSelect;
+export type InsertSchool = typeof schools.$inferInsert;
+
 export type Admin = typeof admins.$inferSelect;
 
 export type InsertGeofence = z.infer<typeof insertGeofenceSchema>;
@@ -518,3 +567,6 @@ export type DataRetentionSchedule = typeof dataRetentionSchedule.$inferSelect;
 
 export type InsertSystemSetting = z.infer<typeof insertSystemSettingSchema>;
 export type SystemSetting = typeof systemSettings.$inferSelect;
+
+export type SchoolCustomization = typeof schoolCustomizations.$inferSelect;
+export type InsertSchoolCustomization = typeof schoolCustomizations.$inferInsert;

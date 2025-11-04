@@ -24,6 +24,10 @@ import type {
   InsertPickupZone,
   SystemSetting,
   InsertSystemSetting,
+  SchoolCustomization,
+  InsertSchoolCustomization,
+  School,
+  InsertSchool,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -47,6 +51,8 @@ const dbSchema = {
   announcements: schema.announcements,
   pickupZones: schema.pickupZones,
   systemSettings: schema.systemSettings,
+  schoolCustomizations: schema.schoolCustomizations,
+  schools: schema.schools,
 };
 
 export interface IStorage {
@@ -58,6 +64,7 @@ export interface IStorage {
   // Teacher methods
   getTeacher(id: string): Promise<Teacher | undefined>;
   getTeacherByEmail(email: string): Promise<Teacher | undefined>;
+  getAllTeachers(): Promise<Teacher[]>;
   createTeacher(teacher: InsertTeacher): Promise<Teacher>;
 
   // Child methods
@@ -85,7 +92,11 @@ export interface IStorage {
   
   // Admin methods
   getAdminByEmail(email: string): Promise<Admin | undefined>;
+  getAdminBySessionId(sessionId: string): Promise<Admin | undefined>;
+  getAdmin(id: string): Promise<Admin | undefined>;
+  getAllAdmins(): Promise<Admin[]>;
   createAdmin(admin: InsertAdmin): Promise<Admin>;
+  updateAdmin(id: string, updates: Partial<InsertAdmin>): Promise<Admin | undefined>;
   
   // Analytics methods
   getDismissalHistory(startDate?: Date, endDate?: Date): Promise<CheckInEvent[]>;
@@ -139,6 +150,20 @@ export interface IStorage {
   createSystemSetting(setting: InsertSystemSetting): Promise<SystemSetting>;
   updateSystemSetting(key: string, value: string, updatedBy: string): Promise<SystemSetting | undefined>;
   deleteSystemSetting(key: string): Promise<boolean>;
+
+  // School customization methods
+  getSchoolCustomization(): Promise<SchoolCustomization | undefined>;
+  updateSchoolCustomization(updates: Partial<InsertSchoolCustomization>, updatedBy: string): Promise<SchoolCustomization>;
+  createSchoolCustomization(customization: InsertSchoolCustomization): Promise<SchoolCustomization>;
+
+  // School management methods
+  getAllSchools(): Promise<School[]>;
+  getSchool(id: string): Promise<School | undefined>;
+  createSchool(school: InsertSchool): Promise<School>;
+  updateSchool(id: string, updates: Partial<InsertSchool>): Promise<School | undefined>;
+  deleteSchool(id: string): Promise<boolean>;
+  getAdminsBySchool(schoolId: string): Promise<Admin[]>;
+  getTeachersBySchool(schoolId: string): Promise<Teacher[]>;
 }
 
 export class PostgresStorage implements IStorage {
@@ -200,6 +225,12 @@ export class PostgresStorage implements IStorage {
     return teacher;
   }
 
+  async getAllTeachers(): Promise<Teacher[]> {
+    return await this.db
+      .select()
+      .from(schema.teachers);
+  }
+
   async createTeacher(insertTeacher: InsertTeacher): Promise<Teacher> {
     const [teacher] = await this.db
       .insert(schema.teachers)
@@ -209,6 +240,23 @@ export class PostgresStorage implements IStorage {
       })
       .returning();
     return teacher;
+  }
+
+  async updateTeacher(id: string, updates: Partial<InsertTeacher>): Promise<Teacher | undefined> {
+    const [teacher] = await this.db
+      .update(schema.teachers)
+      .set(updates)
+      .where(eq(schema.teachers.id, id))
+      .returning();
+    return teacher;
+  }
+
+  async deleteTeacher(id: string): Promise<boolean> {
+    const deleted = await this.db
+      .delete(schema.teachers)
+      .where(eq(schema.teachers.id, id))
+      .returning({ id: schema.teachers.id });
+    return deleted.length > 0;
   }
 
   async getChild(id: string): Promise<Child | undefined> {
@@ -469,6 +517,45 @@ export class PostgresStorage implements IStorage {
         ...insertAdmin,
         role: "admin",
       })
+      .returning();
+
+    return admin;
+  }
+
+  async getAdminBySessionId(sessionId: string): Promise<Admin | undefined> {
+    const session = this.verificationSessions.get(sessionId);
+    if (!session || session.personType !== 'admin') {
+      return undefined;
+    }
+
+    const [admin] = await this.db
+      .select()
+      .from(schema.admins)
+      .where(eq(schema.admins.id, session.adminId));
+
+    return admin;
+  }
+
+  async getAdmin(id: string): Promise<Admin | undefined> {
+    const [admin] = await this.db
+      .select()
+      .from(schema.admins)
+      .where(eq(schema.admins.id, id));
+
+    return admin;
+  }
+
+  async getAllAdmins(): Promise<Admin[]> {
+    return await this.db
+      .select()
+      .from(schema.admins);
+  }
+
+  async updateAdmin(id: string, updates: Partial<InsertAdmin>): Promise<Admin | undefined> {
+    const [admin] = await this.db
+      .update(schema.admins)
+      .set(updates)
+      .where(eq(schema.admins.id, id))
       .returning();
 
     return admin;
@@ -844,6 +931,118 @@ export class PostgresStorage implements IStorage {
     return true;
   }
 
+  // School customization methods
+  async getSchoolCustomization(): Promise<SchoolCustomization | undefined> {
+    const [customization] = await this.db
+      .select()
+      .from(schema.schoolCustomizations)
+      .limit(1);
+    return customization;
+  }
+
+  async updateSchoolCustomization(updates: Partial<InsertSchoolCustomization>, updatedBy: string): Promise<SchoolCustomization> {
+    // Check if customization exists
+    const existing = await this.getSchoolCustomization();
+
+    // Remove fields that shouldn't be updated
+    const { id, createdAt, updatedAt, updatedBy: _, ...safeUpdates } = updates as any;
+
+    if (existing) {
+      const [updated] = await this.db
+        .update(schema.schoolCustomizations)
+        .set({
+          ...safeUpdates,
+          updatedBy,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.schoolCustomizations.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      // Create if doesn't exist
+      return this.createSchoolCustomization({ ...safeUpdates, updatedBy });
+    }
+  }
+
+  async createSchoolCustomization(customization: InsertSchoolCustomization): Promise<SchoolCustomization> {
+    const [created] = await this.db
+      .insert(schema.schoolCustomizations)
+      .values({
+        ...customization,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+    return created;
+  }
+
+  // School management methods
+  async getAllSchools(): Promise<School[]> {
+    return await this.db.select().from(schema.schools);
+  }
+
+  async getSchool(id: string): Promise<School | undefined> {
+    const [school] = await this.db
+      .select()
+      .from(schema.schools)
+      .where(eq(schema.schools.id, id));
+    return school;
+  }
+
+  async createSchool(insertSchool: InsertSchool): Promise<School> {
+    const [school] = await this.db
+      .insert(schema.schools)
+      .values({
+        ...insertSchool,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+    return school;
+  }
+
+  async updateSchool(id: string, updates: Partial<InsertSchool>): Promise<School | undefined> {
+    const [school] = await this.db
+      .update(schema.schools)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.schools.id, id))
+      .returning();
+    return school;
+  }
+
+  async deleteSchool(id: string): Promise<boolean> {
+    const deleted = await this.db
+      .delete(schema.schools)
+      .where(eq(schema.schools.id, id))
+      .returning({ id: schema.schools.id });
+    return deleted.length > 0;
+  }
+
+  async getSchoolBySlug(slug: string): Promise<School | undefined> {
+    const [school] = await this.db
+      .select()
+      .from(schema.schools)
+      .where(eq(schema.schools.slug, slug));
+    return school;
+  }
+
+  async getAdminsBySchool(schoolId: string): Promise<Admin[]> {
+    return await this.db
+      .select()
+      .from(schema.admins)
+      .where(eq(schema.admins.schoolId, schoolId));
+  }
+
+  async getTeachersBySchool(schoolId: string): Promise<Teacher[]> {
+    return await this.db
+      .select()
+      .from(schema.teachers)
+      .where(eq(schema.teachers.schoolId, schoolId));
+  }
+
   private async ensureDefaultGeofence(): Promise<void> {
     const [existing] = await this.db
       .select({ id: schema.geofences.id })
@@ -935,11 +1134,28 @@ export class MemStorage implements IStorage {
     );
   }
 
+  async getAllTeachers(): Promise<Teacher[]> {
+    return Array.from(this.teachers.values());
+  }
+
   async createTeacher(insertTeacher: InsertTeacher): Promise<Teacher> {
     const id = randomUUID();
     const teacher: Teacher = { ...insertTeacher, id, role: "teacher" };
     this.teachers.set(id, teacher);
     return teacher;
+  }
+
+  async updateTeacher(id: string, updates: Partial<InsertTeacher>): Promise<Teacher | undefined> {
+    const teacher = this.teachers.get(id);
+    if (!teacher) return undefined;
+
+    const updatedTeacher = { ...teacher, ...updates };
+    this.teachers.set(id, updatedTeacher);
+    return updatedTeacher;
+  }
+
+  async deleteTeacher(id: string): Promise<boolean> {
+    return this.teachers.delete(id);
   }
 
   // Child methods
@@ -1129,14 +1345,40 @@ export class MemStorage implements IStorage {
 
   async createAdmin(insertAdmin: InsertAdmin): Promise<Admin> {
     const id = randomUUID();
-    const admin: Admin = { 
-      ...insertAdmin, 
-      id, 
+    const admin: Admin = {
+      ...insertAdmin,
+      id,
       role: "admin",
+      isSuperAdmin: insertAdmin.isSuperAdmin ?? false,
       createdAt: new Date()
     };
     this.admins.set(id, admin);
     return admin;
+  }
+
+  async getAdminBySessionId(sessionId: string): Promise<Admin | undefined> {
+    const session = this.verificationSessions.get(sessionId);
+    if (!session || session.personType !== 'admin') {
+      return undefined;
+    }
+    return this.admins.get(session.adminId);
+  }
+
+  async getAdmin(id: string): Promise<Admin | undefined> {
+    return this.admins.get(id);
+  }
+
+  async getAllAdmins(): Promise<Admin[]> {
+    return Array.from(this.admins.values());
+  }
+
+  async updateAdmin(id: string, updates: Partial<InsertAdmin>): Promise<Admin | undefined> {
+    const admin = this.admins.get(id);
+    if (!admin) return undefined;
+
+    const updatedAdmin = { ...admin, ...updates };
+    this.admins.set(id, updatedAdmin);
+    return updatedAdmin;
   }
 
   // Analytics methods
@@ -1479,6 +1721,119 @@ export class MemStorage implements IStorage {
 
   async deleteSystemSetting(key: string): Promise<boolean> {
     return this.systemSettings.delete(key);
+  }
+
+  // School customization methods (in-memory we'll store just one)
+  private schoolCustomization: SchoolCustomization | undefined;
+
+  async getSchoolCustomization(): Promise<SchoolCustomization | undefined> {
+    return this.schoolCustomization;
+  }
+
+  async updateSchoolCustomization(updates: Partial<InsertSchoolCustomization>, updatedBy: string): Promise<SchoolCustomization> {
+    // Remove fields that shouldn't be updated
+    const { id, createdAt, updatedAt, updatedBy: _, ...safeUpdates } = updates as any;
+
+    if (this.schoolCustomization) {
+      this.schoolCustomization = {
+        ...this.schoolCustomization,
+        ...safeUpdates,
+        updatedBy,
+        updatedAt: new Date(),
+      };
+      return this.schoolCustomization;
+    } else {
+      return this.createSchoolCustomization({ ...safeUpdates, updatedBy });
+    }
+  }
+
+  async createSchoolCustomization(customization: InsertSchoolCustomization): Promise<SchoolCustomization> {
+    this.schoolCustomization = {
+      id: randomUUID(),
+      schoolName: "School Dismissal System",
+      schoolLogo: null,
+      primaryColor: "#3b82f6",
+      secondaryColor: "#10b981",
+      accentColor: "#f59e0b",
+      timezone: "America/New_York",
+      contactEmail: null,
+      contactPhone: null,
+      address: null,
+      dismissalStartTime: "14:30",
+      dismissalEndTime: "15:30",
+      maxWaitTimeMinutes: 30,
+      enableGeofencing: true,
+      enableSmsNotifications: false,
+      updatedBy: null,
+      ...customization,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    return this.schoolCustomization;
+  }
+
+  // School management methods
+  private schools: Map<string, School> = new Map();
+
+  async getAllSchools(): Promise<School[]> {
+    return Array.from(this.schools.values());
+  }
+
+  async getSchool(id: string): Promise<School | undefined> {
+    return this.schools.get(id);
+  }
+
+  async createSchool(insertSchool: InsertSchool): Promise<School> {
+    const id = randomUUID();
+    const school: School = {
+      id,
+      name: insertSchool.name || '',
+      slug: insertSchool.slug || '',
+      address: insertSchool.address || null,
+      city: insertSchool.city || null,
+      state: insertSchool.state || null,
+      zipCode: insertSchool.zipCode || null,
+      phoneNumber: insertSchool.phoneNumber || null,
+      email: insertSchool.email || null,
+      isActive: insertSchool.isActive ?? true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    this.schools.set(id, school);
+    return school;
+  }
+
+  async updateSchool(id: string, updates: Partial<InsertSchool>): Promise<School | undefined> {
+    const school = this.schools.get(id);
+    if (!school) return undefined;
+
+    const updatedSchool = {
+      ...school,
+      ...updates,
+      updatedAt: new Date(),
+    };
+    this.schools.set(id, updatedSchool);
+    return updatedSchool;
+  }
+
+  async deleteSchool(id: string): Promise<boolean> {
+    return this.schools.delete(id);
+  }
+
+  async getSchoolBySlug(slug: string): Promise<School | undefined> {
+    return Array.from(this.schools.values()).find(school => school.slug === slug);
+  }
+
+  async getAdminsBySchool(schoolId: string): Promise<Admin[]> {
+    return Array.from(this.admins.values()).filter(
+      (admin) => admin.schoolId === schoolId
+    );
+  }
+
+  async getTeachersBySchool(schoolId: string): Promise<Teacher[]> {
+    return Array.from(this.teachers.values()).filter(
+      (teacher) => teacher.schoolId === schoolId
+    );
   }
 }
 

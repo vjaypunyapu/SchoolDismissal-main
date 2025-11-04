@@ -1,0 +1,229 @@
+import { Resend } from 'resend';
+import { config } from './config';
+
+// Initialize Resend client
+const resend = config.resendApiKey ? new Resend(config.resendApiKey) : null;
+
+export interface EmailOptions {
+  to: string;
+  subject: string;
+  html: string;
+}
+
+/**
+ * Send an email using Resend
+ */
+export async function sendEmail(options: EmailOptions): Promise<boolean> {
+  if (!resend) {
+    console.warn('[email] Resend API key not configured. Email not sent:', options.subject);
+    return false;
+  }
+
+  try {
+    const { data, error } = await resend.emails.send({
+      from: config.emailFrom || 'School Dismissal <noreply@yourdomain.com>',
+      to: options.to,
+      subject: options.subject,
+      html: options.html,
+    });
+
+    if (error) {
+      console.error('[email] Failed to send email:', error);
+      return false;
+    }
+
+    console.log('[email] Email sent successfully:', data?.id);
+    return true;
+  } catch (error) {
+    console.error('[email] Error sending email:', error);
+    return false;
+  }
+}
+
+/**
+ * Send welcome email to new admin
+ */
+export async function sendAdminWelcomeEmail(adminEmail: string, adminName: string, schoolName?: string) {
+  const loginUrl = `${config.appUrl || 'http://localhost:5001'}/admin-login`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; border-radius: 8px 8px 0 0; }
+        .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
+        .button { display: inline-block; background: #667eea; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 20px 0; }
+        .footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="header">
+          <h1>Welcome to School Dismissal System!</h1>
+        </div>
+        <div class="content">
+          <h2>Hello ${adminName},</h2>
+          <p>Your admin account has been created${schoolName ? ` for <strong>${schoolName}</strong>` : ''}.</p>
+          <p>You can now log in to access the admin dashboard and manage your school's dismissal system.</p>
+          <p style="text-align: center;">
+            <a href="${loginUrl}" class="button">Login to Admin Dashboard</a>
+          </p>
+          <p><strong>Your login email:</strong> ${adminEmail}</p>
+          <p>If you have any questions or need assistance, please contact your system administrator.</p>
+        </div>
+        <div class="footer">
+          <p>&copy; ${new Date().getFullYear()} School Dismissal System. All rights reserved.</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: adminEmail,
+    subject: `Welcome to School Dismissal System${schoolName ? ` - ${schoolName}` : ''}`,
+    html,
+  });
+}
+
+/**
+ * Send welcome email to new teacher
+ */
+export async function sendTeacherWelcomeEmail(teacherEmail: string, teacherName: string, schoolName?: string) {
+  const loginUrl = `${config.appUrl || 'http://localhost:5001'}/teacher-login`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; padding: 30px; text-align: center; border-radius: 8px 8px 0 0; }
+        .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
+        .button { display: inline-block; background: #10b981; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px; margin: 20px 0; }
+        .footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="header">
+          <h1>Welcome to School Dismissal System!</h1>
+        </div>
+        <div class="content">
+          <h2>Hello ${teacherName},</h2>
+          <p>Your teacher account has been created${schoolName ? ` for <strong>${schoolName}</strong>` : ''}.</p>
+          <p>You can now log in to access the teacher dashboard and manage student dismissals.</p>
+          <p style="text-align: center;">
+            <a href="${loginUrl}" class="button">Login to Teacher Dashboard</a>
+          </p>
+          <p><strong>Your login email:</strong> ${teacherEmail}</p>
+          <p>If you have any questions or need assistance, please contact your school administrator.</p>
+        </div>
+        <div class="footer">
+          <p>&copy; ${new Date().getFullYear()} School Dismissal System. All rights reserved.</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: teacherEmail,
+    subject: `Welcome to School Dismissal System${schoolName ? ` - ${schoolName}` : ''}`,
+    html,
+  });
+}
+
+/**
+ * Send child check-in notification to parent
+ */
+export async function sendCheckInNotification(parentEmail: string, childName: string, queuePosition?: number) {
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); color: white; padding: 30px; text-align: center; border-radius: 8px 8px 0 0; }
+        .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
+        .highlight { background: #eff6ff; padding: 15px; border-left: 4px solid #3b82f6; margin: 20px 0; }
+        .footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="header">
+          <h1>✓ Check-In Confirmed</h1>
+        </div>
+        <div class="content">
+          <p><strong>${childName}</strong> has been successfully checked in.</p>
+          ${queuePosition ? `
+          <div class="highlight">
+            <p style="margin: 0;"><strong>Queue Position:</strong> #${queuePosition}</p>
+          </div>
+          ` : ''}
+          <p>We'll notify you when ${childName} is ready for pickup.</p>
+        </div>
+        <div class="footer">
+          <p>&copy; ${new Date().getFullYear()} School Dismissal System. All rights reserved.</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: parentEmail,
+    subject: `${childName} Checked In`,
+    html,
+  });
+}
+
+/**
+ * Send pickup ready notification to parent
+ */
+export async function sendPickupReadyNotification(parentEmail: string, childName: string) {
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; padding: 30px; text-align: center; border-radius: 8px 8px 0 0; }
+        .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
+        .alert { background: #d1fae5; padding: 20px; border-left: 4px solid #10b981; margin: 20px 0; text-align: center; }
+        .footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="header">
+          <h1>🎉 Ready for Pickup!</h1>
+        </div>
+        <div class="content">
+          <div class="alert">
+            <h2 style="margin: 0 0 10px 0; color: #059669;">${childName} is ready for pickup!</h2>
+            <p style="margin: 0;">Please proceed to the designated pickup area.</p>
+          </div>
+          <p>Thank you for using our dismissal system!</p>
+        </div>
+        <div class="footer">
+          <p>&copy; ${new Date().getFullYear()} School Dismissal System. All rights reserved.</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: parentEmail,
+    subject: `${childName} Ready for Pickup!`,
+    html,
+  });
+}

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: school-dismissal-config
+  namespace: default
+data:
+  NODE_ENV: "production"
+  PORT: "5001"
+  EMAIL_FROM: "School Dismissal <noreply@yourdomain.com>"
+  APP_URL: "https://yourdomain.com"

@@ -6,13 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useLocation } from "wouter";
-import { LogOut, BarChart3, History, Users, Clock, TrendingUp, Shield, Database, Activity, Megaphone, Plus, Trash2, Edit, Power, MapPin, Radio, Settings } from "lucide-react";
+import { LogOut, BarChart3, History, Users, Clock, TrendingUp, Shield, Database, Activity, Megaphone, Plus, Trash2, Edit, Power, MapPin, Radio, Settings, Building } from "lucide-react";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { insertAnnouncementSchema, type Announcement, insertPickupZoneSchema, type PickupZone } from "@shared/schema";
@@ -167,10 +168,11 @@ function AdminDashboard() {
       // Continue with logout even if server call fails
       console.warn('Logout request failed:', error);
     } finally {
-      // Clear local storage and redirect
+      // Clear local storage
       localStorage.removeItem('adminName');
       localStorage.removeItem('adminId');
-      navigate('/admin-login');
+      // Force full page reload to clear all state
+      window.location.href = '/admin-login';
     }
   };
 
@@ -665,42 +667,8 @@ function AdminDashboard() {
 
           {/* System Settings Tab */}
           <TabsContent value="settings" className="space-y-6">
-            <Card className="card-elevated">
-              <CardHeader className="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-900 rounded-t-lg">
-                <CardTitle className="text-xl flex items-center gap-2">
-                  <div className="p-2 bg-gradient-primary rounded-lg">
-                    <Settings className="h-5 w-5 text-white" />
-                  </div>
-                  <span>System Configuration</span>
-                </CardTitle>
-                <CardDescription>
-                  Manage system-wide settings and preferences
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-6">
-                <div className="text-center py-12">
-                  <Settings className="h-16 w-16 mx-auto mb-4 text-gray-400" />
-                  <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-2">
-                    System Settings
-                  </h3>
-                  <p className="text-gray-500 dark:text-gray-400 mb-6 max-w-md mx-auto">
-                    Configure notification thresholds, email/SMS settings, dismissal rules, and other system-wide parameters.
-                  </p>
-                  <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4 max-w-2xl mx-auto">
-                    <p className="text-sm text-blue-900 dark:text-blue-100">
-                      <strong>Coming Soon:</strong> Advanced system configuration interface will allow you to customize:
-                    </p>
-                    <ul className="text-sm text-blue-800 dark:text-blue-200 mt-3 space-y-1 text-left list-disc list-inside">
-                      <li>Notification thresholds and alert settings</li>
-                      <li>Email and SMS configuration</li>
-                      <li>Dismissal time rules and schedules</li>
-                      <li>Security and access control settings</li>
-                      <li>Data retention policies</li>
-                    </ul>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <SchoolManagement />
+            <SchoolSettings adminId={adminId} />
           </TabsContent>
         </Tabs>
       </div>
@@ -1354,6 +1322,1343 @@ function PickupZonesManagement() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function SchoolSettings({ adminId }: { adminId: string }) {
+  const { toast } = useToast();
+
+  // Fetch current admin info to check if super admin
+  const { data: adminInfo } = useQuery({
+    queryKey: ['/api/admin/me'],
+    queryFn: async () => {
+      const response = await fetch('/api/admin/me', { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch admin info');
+      return response.json();
+    }
+  });
+
+  // Directly compute from adminInfo instead of using state
+  const isSuperAdmin = adminInfo?.isSuperAdmin || adminInfo?.isCountySuperAdmin || false;
+
+  // Fetch school customization
+  const { data: customization, isLoading: customizationLoading } = useQuery({
+    queryKey: ['/api/school-customization'],
+    queryFn: async () => {
+      const response = await fetch('/api/school-customization', { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch school customization');
+      return response.json();
+    }
+  });
+
+  const updateCustomizationMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await fetch('/api/school-customization', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(data)
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to update customization');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/school-customization'] });
+      toast({
+        title: "Success",
+        description: "School customization updated successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const customizationForm = useForm({
+    defaultValues: customization || {},
+  });
+
+  useEffect(() => {
+    if (customization) {
+      customizationForm.reset(customization);
+    }
+  }, [customization]);
+
+  const handleCustomizationSubmit = (data: any) => {
+    updateCustomizationMutation.mutate(data);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* School Customization Card */}
+      <Card className="card-elevated">
+        <CardHeader className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-t-lg">
+          <CardTitle className="text-xl flex items-center gap-2">
+            <div className="p-2 bg-gradient-primary rounded-lg">
+              <Settings className="h-5 w-5 text-white" />
+            </div>
+            <span>School Customization</span>
+          </CardTitle>
+          <CardDescription>
+            Customize your school's branding and settings
+            {!isSuperAdmin && <span className="text-amber-600"> (Super Admin Only - View Mode)</span>}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="pt-6">
+          {customizationLoading ? (
+            <div className="text-center py-12">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+              <div className="text-lg font-medium text-gray-600 dark:text-gray-400">Loading settings...</div>
+            </div>
+          ) : (
+            <Form {...customizationForm}>
+              <form onSubmit={customizationForm.handleSubmit(handleCustomizationSubmit)} className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FormField
+                    control={customizationForm.control}
+                    name="schoolName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>School Name</FormLabel>
+                        <FormControl>
+                          <Input {...field} disabled={!isSuperAdmin} placeholder="School Name" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={customizationForm.control}
+                    name="schoolLogo"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>School Logo URL</FormLabel>
+                        <FormControl>
+                          <Input {...field} disabled={!isSuperAdmin} placeholder="https://..." />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={customizationForm.control}
+                    name="primaryColor"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Primary Color</FormLabel>
+                        <FormControl>
+                          <div className="flex gap-2">
+                            <Input {...field} type="color" disabled={!isSuperAdmin} className="w-20 h-10" />
+                            <Input {...field} disabled={!isSuperAdmin} placeholder="#3b82f6" />
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={customizationForm.control}
+                    name="secondaryColor"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Secondary Color</FormLabel>
+                        <FormControl>
+                          <div className="flex gap-2">
+                            <Input {...field} type="color" disabled={!isSuperAdmin} className="w-20 h-10" />
+                            <Input {...field} disabled={!isSuperAdmin} placeholder="#10b981" />
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={customizationForm.control}
+                    name="contactEmail"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Contact Email</FormLabel>
+                        <FormControl>
+                          <Input {...field} type="email" disabled={!isSuperAdmin} placeholder="contact@school.edu" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={customizationForm.control}
+                    name="contactPhone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Contact Phone</FormLabel>
+                        <FormControl>
+                          <Input {...field} disabled={!isSuperAdmin} placeholder="+1 (555) 123-4567" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={customizationForm.control}
+                    name="timezone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Timezone</FormLabel>
+                        <FormControl>
+                          <Select disabled={!isSuperAdmin} value={field.value} onValueChange={field.onChange}>
+                            <SelectTrigger>
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="America/New_York">Eastern Time</SelectItem>
+                              <SelectItem value="America/Chicago">Central Time</SelectItem>
+                              <SelectItem value="America/Denver">Mountain Time</SelectItem>
+                              <SelectItem value="America/Los_Angeles">Pacific Time</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={customizationForm.control}
+                    name="address"
+                    render={({ field }) => (
+                      <FormItem className="md:col-span-2">
+                        <FormLabel>School Address</FormLabel>
+                        <FormControl>
+                          <Textarea {...field} disabled={!isSuperAdmin} placeholder="123 School St, City, State 12345" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+                {isSuperAdmin && (
+                  <div className="flex justify-end">
+                    <Button type="submit" disabled={updateCustomizationMutation.isPending}>
+                      {updateCustomizationMutation.isPending ? "Saving..." : "Save Changes"}
+                    </Button>
+                  </div>
+                )}
+              </form>
+            </Form>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Admin Management Card - Only visible to super admins */}
+      {isSuperAdmin && <AdminManagement />}
+
+      {/* Teacher Management Card - Only visible to super admins */}
+      {isSuperAdmin && <TeacherManagement />}
+    </div>
+  );
+}
+
+function AdminManagement() {
+  const { toast } = useToast();
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+
+  // Fetch current admin info
+  const { data: adminInfo } = useQuery({
+    queryKey: ['/api/admin/me'],
+    queryFn: async () => {
+      const response = await fetch('/api/admin/me', { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch admin info');
+      return response.json();
+    }
+  });
+
+  // Fetch schools list (for county super admin)
+  const { data: schools } = useQuery({
+    queryKey: ['/api/schools'],
+    queryFn: async () => {
+      const response = await fetch('/api/schools', { credentials: 'include' });
+      if (!response.ok) {
+        if (response.status === 403) return null; // Not county super admin
+        throw new Error('Failed to fetch schools');
+      }
+      return response.json();
+    },
+    enabled: adminInfo?.isCountySuperAdmin,
+  });
+
+  const { data: admins, isLoading } = useQuery({
+    queryKey: ['/api/admins'],
+    queryFn: async () => {
+      const response = await fetch('/api/admins', { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch admins');
+      return response.json();
+    }
+  });
+
+  const createAdminForm = useForm({
+    defaultValues: {
+      email: '',
+      name: '',
+      schoolId: '',
+      isSuperAdmin: false,
+      isCountySuperAdmin: false,
+    }
+  });
+
+  const createAdminMutation = useMutation({
+    mutationFn: async (data: { email: string; name: string; schoolId?: string; isSuperAdmin: boolean; isCountySuperAdmin: boolean }) => {
+      const response = await fetch('/api/admins', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to create admin');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admins'] });
+      toast({
+        title: "Success",
+        description: "Admin created successfully",
+      });
+      setCreateDialogOpen(false);
+      createAdminForm.reset();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const promoteMutation = useMutation({
+    mutationFn: async (adminId: string) => {
+      const response = await fetch(`/api/admins/${adminId}/promote`, {
+        method: 'PATCH',
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to promote admin');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admins'] });
+      toast({
+        title: "Success",
+        description: "Admin promoted to super admin",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const demoteMutation = useMutation({
+    mutationFn: async (adminId: string) => {
+      const response = await fetch(`/api/admins/${adminId}/demote`, {
+        method: 'PATCH',
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to demote admin');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admins'] });
+      toast({
+        title: "Success",
+        description: "Admin demoted to regular admin",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  return (
+    <Card className="card-elevated">
+      <CardHeader className="bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 rounded-t-lg">
+        <div className="flex justify-between items-start">
+          <div>
+            <CardTitle className="text-xl flex items-center gap-2">
+              <div className="p-2 bg-gradient-to-r from-purple-500 to-pink-500 rounded-lg">
+                <Shield className="h-5 w-5 text-white" />
+              </div>
+              <span>Admin Management</span>
+            </CardTitle>
+            <CardDescription>
+              Manage administrator permissions and roles
+            </CardDescription>
+          </div>
+          <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="h-4 w-4 mr-2" />
+                Add Admin
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Create New Admin</DialogTitle>
+              </DialogHeader>
+              <Form {...createAdminForm}>
+                <form onSubmit={createAdminForm.handleSubmit((data) => createAdminMutation.mutate(data))} className="space-y-4">
+                  <FormField
+                    control={createAdminForm.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Full Name</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="John Doe" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={createAdminForm.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Email</FormLabel>
+                        <FormControl>
+                          <Input {...field} type="email" placeholder="admin@school.edu" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  {/* School selector - only show if county super admin and not creating county super admin */}
+                  {adminInfo?.isCountySuperAdmin && !createAdminForm.watch('isCountySuperAdmin') && (
+                    <FormField
+                      control={createAdminForm.control}
+                      name="schoolId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>School *</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select a school" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {schools?.filter((s: any) => s.isActive).map((school: any) => (
+                                <SelectItem key={school.id} value={school.id}>
+                                  {school.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+
+                  {/* County Super Admin checkbox - only show if current user is county super admin */}
+                  {adminInfo?.isCountySuperAdmin && (
+                    <FormField
+                      control={createAdminForm.control}
+                      name="isCountySuperAdmin"
+                      render={({ field }) => (
+                        <FormItem className="flex items-center gap-2">
+                          <FormControl>
+                            <input
+                              type="checkbox"
+                              checked={field.value}
+                              onChange={(e) => {
+                                field.onChange(e);
+                                // If making county super admin, clear school selection
+                                if (e.target.checked) {
+                                  createAdminForm.setValue('schoolId', '');
+                                  createAdminForm.setValue('isSuperAdmin', false);
+                                }
+                              }}
+                              className="h-4 w-4"
+                            />
+                          </FormControl>
+                          <FormLabel className="!mt-0">Make County Super Admin</FormLabel>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+
+                  {/* School Super Admin checkbox - only show if not county super admin */}
+                  {!createAdminForm.watch('isCountySuperAdmin') && (
+                    <FormField
+                      control={createAdminForm.control}
+                      name="isSuperAdmin"
+                      render={({ field }) => (
+                        <FormItem className="flex items-center gap-2">
+                          <FormControl>
+                            <input
+                              type="checkbox"
+                              checked={field.value}
+                              onChange={field.onChange}
+                              className="h-4 w-4"
+                              disabled={adminInfo?.isSuperAdmin && !adminInfo?.isCountySuperAdmin}
+                            />
+                          </FormControl>
+                          <FormLabel className="!mt-0">Make School Super Admin</FormLabel>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                  <DialogFooter>
+                    <Button type="submit" disabled={createAdminMutation.isPending}>
+                      {createAdminMutation.isPending ? "Creating..." : "Create Admin"}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-6">
+        {isLoading ? (
+          <div className="text-center py-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+            <div className="text-lg font-medium text-gray-600 dark:text-gray-400">Loading admins...</div>
+          </div>
+        ) : !admins || admins.length === 0 ? (
+          <div className="text-center py-12">
+            <Shield className="h-16 w-16 mx-auto mb-4 text-gray-400" />
+            <div className="text-xl font-medium text-gray-600 dark:text-gray-400 mb-2">No administrators found</div>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {admins.map((admin: any) => (
+                <TableRow key={admin.id}>
+                  <TableCell className="font-medium">{admin.name}</TableCell>
+                  <TableCell>{admin.email}</TableCell>
+                  <TableCell>{admin.role}</TableCell>
+                  <TableCell>
+                    <Badge variant={admin.isSuperAdmin ? "default" : "secondary"}>
+                      {admin.isSuperAdmin ? "Super Admin" : "Admin"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {admin.isSuperAdmin ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => demoteMutation.mutate(admin.id)}
+                        disabled={demoteMutation.isPending}
+                      >
+                        <Power className="h-4 w-4 mr-1" />
+                        Demote
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="default"
+                        size="sm"
+                        onClick={() => promoteMutation.mutate(admin.id)}
+                        disabled={promoteMutation.isPending}
+                      >
+                        <Shield className="h-4 w-4 mr-1" />
+                        Promote to Super Admin
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TeacherManagement() {
+  const { toast } = useToast();
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [editingTeacher, setEditingTeacher] = useState<any>(null);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+
+  // Fetch current admin info
+  const { data: adminInfo } = useQuery({
+    queryKey: ['/api/admin/me'],
+    queryFn: async () => {
+      const response = await fetch('/api/admin/me', { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch admin info');
+      return response.json();
+    }
+  });
+
+  // Fetch schools list (for county super admin)
+  const { data: schools } = useQuery({
+    queryKey: ['/api/schools'],
+    queryFn: async () => {
+      const response = await fetch('/api/schools', { credentials: 'include' });
+      if (!response.ok) {
+        if (response.status === 403) return null; // Not county super admin
+        throw new Error('Failed to fetch schools');
+      }
+      return response.json();
+    },
+    enabled: adminInfo?.isCountySuperAdmin,
+  });
+
+  const { data: teachers, isLoading } = useQuery({
+    queryKey: ['/api/teachers'],
+    queryFn: async () => {
+      const response = await fetch('/api/teachers', { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch teachers');
+      return response.json();
+    }
+  });
+
+  const createTeacherForm = useForm({
+    defaultValues: {
+      email: '',
+      name: '',
+      schoolId: '',
+    }
+  });
+
+  const createTeacherMutation = useMutation({
+    mutationFn: async (data: { email: string; name: string; schoolId?: string }) => {
+      const response = await fetch('/api/teachers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to create teacher');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/teachers'] });
+      toast({
+        title: "Success",
+        description: "Teacher created successfully",
+      });
+      setCreateDialogOpen(false);
+      createTeacherForm.reset();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const editTeacherForm = useForm({
+    defaultValues: {
+      name: '',
+      email: '',
+    }
+  });
+
+  const updateTeacherMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: { name: string; email: string } }) => {
+      const response = await fetch(`/api/teachers/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to update teacher');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/teachers'] });
+      toast({
+        title: "Success",
+        description: "Teacher updated successfully",
+      });
+      setEditDialogOpen(false);
+      setEditingTeacher(null);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const deleteTeacherMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(`/api/teachers/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to delete teacher');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/teachers'] });
+      toast({
+        title: "Success",
+        description: "Teacher deleted successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const handleEditTeacher = (teacher: any) => {
+    setEditingTeacher(teacher);
+    editTeacherForm.reset({
+      name: teacher.name,
+      email: teacher.email,
+    });
+    setEditDialogOpen(true);
+  };
+
+  return (
+    <Card className="card-elevated">
+      <CardHeader className="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 rounded-t-lg">
+        <div className="flex justify-between items-start">
+          <div>
+            <CardTitle className="text-xl flex items-center gap-2">
+              <div className="p-2 bg-gradient-to-r from-green-500 to-emerald-500 rounded-lg">
+                <Users className="h-5 w-5 text-white" />
+              </div>
+              <span>Teacher Management</span>
+            </CardTitle>
+            <CardDescription>
+              Manage teachers for your school
+            </CardDescription>
+          </div>
+          <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="h-4 w-4 mr-2" />
+                Add Teacher
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Create New Teacher</DialogTitle>
+              </DialogHeader>
+              <Form {...createTeacherForm}>
+                <form onSubmit={createTeacherForm.handleSubmit((data) => createTeacherMutation.mutate(data))} className="space-y-4">
+                  <FormField
+                    control={createTeacherForm.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Full Name</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="Jane Smith" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={createTeacherForm.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Email</FormLabel>
+                        <FormControl>
+                          <Input {...field} type="email" placeholder="teacher@school.edu" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  {/* School selector - only show if county super admin */}
+                  {adminInfo?.isCountySuperAdmin && (
+                    <FormField
+                      control={createTeacherForm.control}
+                      name="schoolId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>School *</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select a school" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {schools?.filter((s: any) => s.isActive).map((school: any) => (
+                                <SelectItem key={school.id} value={school.id}>
+                                  {school.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+
+                  <DialogFooter>
+                    <Button type="submit" disabled={createTeacherMutation.isPending}>
+                      {createTeacherMutation.isPending ? "Creating..." : "Create Teacher"}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-6">
+        {isLoading ? (
+          <div className="text-center py-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+            <div className="text-lg font-medium text-gray-600 dark:text-gray-400">Loading teachers...</div>
+          </div>
+        ) : !teachers || teachers.length === 0 ? (
+          <div className="text-center py-12">
+            <Users className="h-16 w-16 mx-auto mb-4 text-gray-400" />
+            <div className="text-xl font-medium text-gray-600 dark:text-gray-400 mb-2">No teachers found</div>
+            <p className="text-gray-500">Add your first teacher to get started</p>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {teachers.map((teacher: any) => (
+                <TableRow key={teacher.id}>
+                  <TableCell className="font-medium">{teacher.name}</TableCell>
+                  <TableCell>{teacher.email}</TableCell>
+                  <TableCell>
+                    <Badge variant="secondary">Teacher</Badge>
+                  </TableCell>
+                  <TableCell>{teacher.createdAt ? new Date(teacher.createdAt).toLocaleDateString() : 'N/A'}</TableCell>
+                  <TableCell>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleEditTeacher(teacher)}
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => {
+                          if (confirm(`Are you sure you want to delete ${teacher.name}?`)) {
+                            deleteTeacherMutation.mutate(teacher.id);
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+
+      {/* Edit Teacher Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Teacher</DialogTitle>
+          </DialogHeader>
+          <Form {...editTeacherForm}>
+            <form onSubmit={editTeacherForm.handleSubmit((data) => {
+              if (editingTeacher) {
+                updateTeacherMutation.mutate({ id: editingTeacher.id, data });
+              }
+            })} className="space-y-4">
+              <FormField
+                control={editTeacherForm.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Full Name</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="Jane Smith" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={editTeacherForm.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Email</FormLabel>
+                    <FormControl>
+                      <Input {...field} type="email" placeholder="teacher@school.edu" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <Button type="submit" disabled={updateTeacherMutation.isPending}>
+                  {updateTeacherMutation.isPending ? "Updating..." : "Update Teacher"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  );
+}
+
+function SchoolManagement() {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingSchool, setEditingSchool] = useState<any>(null);
+  const { toast } = useToast();
+  const [isCountySuperAdmin, setIsCountySuperAdmin] = useState(false);
+
+  // Fetch current admin info to check if county super admin
+  const { data: adminInfo } = useQuery({
+    queryKey: ['/api/admin/me'],
+    queryFn: async () => {
+      const response = await fetch('/api/admin/me', { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch admin info');
+      return response.json();
+    }
+  });
+
+  useEffect(() => {
+    if (adminInfo?.isCountySuperAdmin) {
+      setIsCountySuperAdmin(true);
+    }
+  }, [adminInfo]);
+
+  // Fetch schools (county super admin only)
+  const { data: schools, isLoading } = useQuery({
+    queryKey: ['/api/schools'],
+    queryFn: async () => {
+      const response = await fetch('/api/schools', { credentials: 'include' });
+      if (!response.ok) {
+        if (response.status === 403) return null; // Not county super admin
+        throw new Error('Failed to fetch schools');
+      }
+      return response.json();
+    },
+    enabled: isCountySuperAdmin,
+  });
+
+  const schoolFormSchema = z.object({
+    name: z.string().min(1, "School name is required"),
+    address: z.string().optional(),
+    city: z.string().optional(),
+    state: z.string().optional(),
+    zipCode: z.string().optional(),
+    phoneNumber: z.string().optional(),
+    email: z.union([z.string().email("Invalid email format"), z.literal('')]).optional(),
+  });
+
+  const form = useForm<z.infer<typeof schoolFormSchema>>({
+    resolver: zodResolver(schoolFormSchema),
+    defaultValues: {
+      name: "",
+      address: "",
+      city: "",
+      state: "",
+      zipCode: "",
+      phoneNumber: "",
+      email: "",
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (data: z.infer<typeof schoolFormSchema>) => {
+      const response = await fetch('/api/schools', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to create school');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/schools'] });
+      toast({ title: "School created successfully" });
+      setDialogOpen(false);
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string, data: z.infer<typeof schoolFormSchema> }) => {
+      const response = await fetch(`/api/schools/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to update school');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/schools'] });
+      toast({ title: "School updated successfully" });
+      setDialogOpen(false);
+      setEditingSchool(null);
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (schoolId: string) => {
+      const response = await fetch(`/api/schools/${schoolId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to delete school');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/schools'] });
+      toast({ title: "School deactivated successfully" });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  });
+
+  const onSubmit = (data: z.infer<typeof schoolFormSchema>) => {
+    if (editingSchool) {
+      updateMutation.mutate({ id: editingSchool.id, data });
+    } else {
+      createMutation.mutate(data);
+    }
+  };
+
+  const handleEdit = (school: any) => {
+    setEditingSchool(school);
+    form.reset({
+      name: school.name,
+      address: school.address || "",
+      city: school.city || "",
+      state: school.state || "",
+      zipCode: school.zipCode || "",
+      phoneNumber: school.phoneNumber || "",
+      email: school.email || "",
+    });
+    setDialogOpen(true);
+  };
+
+  const handleCloseDialog = () => {
+    setDialogOpen(false);
+    setEditingSchool(null);
+    form.reset();
+  };
+
+  const handleOpenDialog = () => {
+    setEditingSchool(null);
+    form.reset();
+    setDialogOpen(true);
+  };
+
+  // Don't render if not county super admin
+  if (!isCountySuperAdmin) {
+    return null;
+  }
+
+  return (
+    <Card className="card-elevated">
+      <CardHeader className="bg-gradient-to-r from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 rounded-t-lg">
+        <div className="flex justify-between items-center">
+          <div>
+            <CardTitle className="text-xl flex items-center gap-2">
+              <div className="p-2 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-lg">
+                <Building className="h-5 w-5 text-white" />
+              </div>
+              <span>School Management</span>
+            </CardTitle>
+            <CardDescription>Manage schools in your county</CardDescription>
+          </div>
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <DialogTrigger asChild>
+              <Button onClick={handleOpenDialog}>
+                <Plus className="h-4 w-4 mr-2" />
+                Add School
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>{editingSchool ? 'Edit School' : 'Create New School'}</DialogTitle>
+              </DialogHeader>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>School Name *</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="Lincoln Elementary School" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="address"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Address</FormLabel>
+                        <FormControl>
+                          <Input {...field} placeholder="123 Main St" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="city"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>City</FormLabel>
+                          <FormControl>
+                            <Input {...field} placeholder="Springfield" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="state"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>State</FormLabel>
+                          <FormControl>
+                            <Input {...field} placeholder="IL" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="zipCode"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Zip Code</FormLabel>
+                          <FormControl>
+                            <Input {...field} placeholder="62701" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="phoneNumber"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Phone Number</FormLabel>
+                          <FormControl>
+                            <Input {...field} placeholder="(555) 123-4567" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <FormField
+                    control={form.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Email</FormLabel>
+                        <FormControl>
+                          <Input {...field} type="email" placeholder="contact@school.edu" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={handleCloseDialog}>
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={createMutation.isPending || updateMutation.isPending}
+                    >
+                      {createMutation.isPending || updateMutation.isPending ? "Saving..." : (editingSchool ? "Update School" : "Create School")}
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </CardHeader>
+      <CardContent className="pt-6">
+        {isLoading ? (
+          <div className="text-center py-12">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+            <div className="text-lg font-medium text-gray-600 dark:text-gray-400">Loading schools...</div>
+          </div>
+        ) : !schools || schools.length === 0 ? (
+          <div className="text-center py-12">
+            <Building className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+            <p className="text-gray-500">No schools found. Create your first school to get started.</p>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>City</TableHead>
+                <TableHead>State</TableHead>
+                <TableHead>Phone</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {schools.map((school: any) => (
+                <TableRow key={school.id}>
+                  <TableCell className="font-medium">{school.name}</TableCell>
+                  <TableCell>{school.city || 'N/A'}</TableCell>
+                  <TableCell>{school.state || 'N/A'}</TableCell>
+                  <TableCell>{school.phoneNumber || 'N/A'}</TableCell>
+                  <TableCell>{school.email || 'N/A'}</TableCell>
+                  <TableCell>
+                    <Badge variant={school.isActive ? "default" : "secondary"}>
+                      {school.isActive ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleEdit(school)}
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      {school.isActive && (
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => {
+                            if (confirm(`Are you sure you want to deactivate ${school.name}?`)) {
+                              deleteMutation.mutate(school.id);
+                            }
+                          }}
+                        >
+                          <Power className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

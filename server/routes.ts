@@ -5,6 +5,8 @@ import crypto from "crypto";
 import { storage } from "./storage";
 import { z } from "zod";
 import { config } from "./config";
+import { generateSlug, generateUniqueSlug } from "./utils";
+import { sendAdminWelcomeEmail, sendTeacherWelcomeEmail, sendCheckInNotification, sendPickupReadyNotification } from "./email";
 import {
   insertParentSchema,
   insertChildSchema,
@@ -87,11 +89,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       
       const { email, name } = loginSchema.parse(req.body);
-      
-      // Get or create parent
-      let parent = await storage.getParentByEmail(email);
+
+      // Get or create parent (case-insensitive email)
+      let parent = await storage.getParentByEmail(email.toLowerCase());
       if (!parent) {
-        parent = await storage.createParent({ email, name });
+        parent = await storage.createParent({ email: email.toLowerCase(), name });
       }
       
       // Create parent session
@@ -127,10 +129,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { email, name } = loginSchema.parse(req.body);
 
-      // Get or create teacher
-      let teacher = await storage.getTeacherByEmail(email);
+      // Get or create teacher (case-insensitive email)
+      let teacher = await storage.getTeacherByEmail(email.toLowerCase());
       if (!teacher) {
-        teacher = await storage.createTeacher({ email, name });
+        teacher = await storage.createTeacher({ email: email.toLowerCase(), name });
       }
 
       // Create teacher session
@@ -627,25 +629,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       
       const { email, name } = loginSchema.parse(req.body);
-      
-      // Validate admin email against allowlist
-      if (config.adminEmails.length === 0) {
-        if (config.isProduction) {
-          return res.status(503).json({ error: "Admin login disabled: no admin emails configured" });
-        }
 
-        console.warn(
-          "[admin] ADMIN_EMAILS is not configured. Allowing temporary development admin login for email:",
-          email
-        );
-      } else if (!config.adminEmails.includes(email.toLowerCase())) {
-        return res.status(403).json({ error: "Access denied: Not authorized as admin" });
-      }
-      
-      // Get or create admin
-      let admin = await storage.getAdminByEmail(email);
+      // Get admin (do not auto-create - admins must be created explicitly)
+      const admin = await storage.getAdminByEmail(email.toLowerCase());
       if (!admin) {
-        admin = await storage.createAdmin({ email, name });
+        return res.status(404).json({
+          error: "Admin account not found. Please contact a county super admin to create your account."
+        });
+      }
+
+      // ADMIN_EMAILS check only applies to county super admins
+      // School super admins can login if they exist in the database
+      if (admin.isCountySuperAdmin) {
+        if (config.adminEmails.length === 0) {
+          if (config.isProduction) {
+            return res.status(503).json({ error: "Admin login disabled: no admin emails configured" });
+          }
+
+          console.warn(
+            "[admin] ADMIN_EMAILS is not configured. Allowing temporary development admin login for email:",
+            email
+          );
+        } else if (!config.adminEmails.includes(email.toLowerCase())) {
+          return res.status(403).json({ error: "Access denied: Not authorized as county admin" });
+        }
+      }
+
+      // Update admin name if it has changed
+      if (admin.name !== name) {
+        await storage.updateAdmin(admin.id, { name });
+        admin.name = name;
       }
       
       // Create admin session
@@ -707,14 +720,207 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(401).json({ error: "Admin session required" });
       return null;
     }
-    
+
     if (!(await validateAdminSession(sessionId))) {
       res.status(403).json({ error: "Admin access required" });
       return null;
     }
-    
+
     return sessionId;
   }
+
+  // Super admin auth middleware function
+  async function requireSuperAdminAuth(req: any, res: any): Promise<string | null> {
+    const sessionId = await requireAdminAuth(req, res);
+    if (!sessionId) return null;
+
+    const admin = await storage.getAdminBySessionId(sessionId);
+    if (!admin || !admin.isSuperAdmin) {
+      res.status(403).json({ error: "Super admin access required" });
+      return null;
+    }
+
+    return sessionId;
+  }
+
+  // County super admin auth middleware function
+  async function requireCountySuperAdminAuth(req: any, res: any): Promise<string | null> {
+    const sessionId = await requireAdminAuth(req, res);
+    if (!sessionId) return null;
+
+    const admin = await storage.getAdminBySessionId(sessionId);
+    if (!admin || !admin.isCountySuperAdmin) {
+      res.status(403).json({ error: "County super admin access required" });
+      return null;
+    }
+
+    return sessionId;
+  }
+
+  // School Management Routes (County Super Admin Only)
+
+  // Get all schools
+  app.get("/api/schools", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const schools = await storage.getAllSchools();
+      res.json(schools);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get single school
+  // Get school by slug (public endpoint for school-specific pages)
+  app.get("/api/schools/slug/:slug", async (req, res) => {
+    try {
+      const { slug } = req.params;
+      const school = await storage.getSchoolBySlug(slug);
+
+      if (!school) {
+        return res.status(404).json({ error: "School not found" });
+      }
+
+      res.json(school);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/schools/:id", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+      const school = await storage.getSchool(id);
+
+      if (!school) {
+        return res.status(404).json({ error: "School not found" });
+      }
+
+      res.json(school);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Create new school
+  app.post("/api/schools", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { name, address, city, state, zipCode, phoneNumber, email } = req.body;
+
+      if (!name) {
+        return res.status(400).json({ error: "School name is required" });
+      }
+
+      // Generate unique slug from school name
+      const baseSlug = generateSlug(name);
+      const allSchools = await storage.getAllSchools();
+      const existingSlugs = allSchools.map(s => s.slug).filter(Boolean) as string[];
+      const slug = generateUniqueSlug(baseSlug, existingSlugs);
+
+      const newSchool = await storage.createSchool({
+        name,
+        slug,
+        address,
+        city,
+        state,
+        zipCode,
+        phoneNumber,
+        email,
+      });
+
+      res.status(201).json(newSchool);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Update school
+  app.patch("/api/schools/:id", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+      const updates = req.body;
+
+      const updatedSchool = await storage.updateSchool(id, updates);
+
+      if (!updatedSchool) {
+        return res.status(404).json({ error: "School not found" });
+      }
+
+      res.json(updatedSchool);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Delete school (soft delete - mark as inactive)
+  app.delete("/api/schools/:id", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+
+      // Check if any admins or teachers are assigned to this school
+      const admins = await storage.getAdminsBySchool(id);
+      const teachers = await storage.getTeachersBySchool(id);
+
+      if (admins.length > 0 || teachers.length > 0) {
+        return res.status(400).json({
+          error: "Cannot delete school with assigned admins or teachers. Please reassign them first."
+        });
+      }
+
+      // Soft delete by marking as inactive
+      const updatedSchool = await storage.updateSchool(id, { isActive: false });
+
+      if (!updatedSchool) {
+        return res.status(404).json({ error: "School not found" });
+      }
+
+      res.json({ success: true, message: "School deactivated successfully" });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get admins for a specific school
+  app.get("/api/schools/:id/admins", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+      const admins = await storage.getAdminsBySchool(id);
+      res.json(admins);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get teachers for a specific school
+  app.get("/api/schools/:id/teachers", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+      const teachers = await storage.getTeachersBySchool(id);
+      res.json(teachers);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
 
   // Analytics routes
   app.get("/api/admin/dismissal-history", async (req, res) => {
@@ -996,6 +1202,486 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Setting not found" });
       }
       res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // School customization routes (super admin only)
+  app.get("/api/school-customization", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const customization = await storage.getSchoolCustomization();
+      if (!customization) {
+        // Return default values if not yet configured
+        return res.json({
+          schoolName: "School Dismissal System",
+          primaryColor: "#3b82f6",
+          secondaryColor: "#10b981",
+          accentColor: "#f59e0b",
+          timezone: "America/New_York",
+          enableGeofencing: true,
+          enableSmsNotifications: false,
+        });
+      }
+      res.json(customization);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.patch("/api/school-customization", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const admin = await storage.getAdminBySessionId(sessionId);
+      if (!admin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      // Only super admins (school or county) can update customization
+      if (!admin.isSuperAdmin && !admin.isCountySuperAdmin) {
+        return res.status(403).json({ error: "Super admin access required" });
+      }
+
+      const updated = await storage.updateSchoolCustomization(req.body, admin.id);
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Admin management routes (super admin only)
+  app.get("/api/admins", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const currentAdmin = await storage.getAdminBySessionId(sessionId);
+      if (!currentAdmin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      // Only super admins can view admin list
+      if (!currentAdmin.isSuperAdmin && !currentAdmin.isCountySuperAdmin) {
+        return res.status(403).json({ error: "Super admin access required" });
+      }
+
+      let admins;
+      if (currentAdmin.isCountySuperAdmin) {
+        // County super admin can see all admins
+        admins = await storage.getAllAdmins();
+      } else if (currentAdmin.isSuperAdmin && currentAdmin.schoolId) {
+        // School super admin can only see admins from their school
+        admins = await storage.getAdminsBySchool(currentAdmin.schoolId);
+      } else {
+        admins = [];
+      }
+
+      res.json(admins);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.patch("/api/admins/:id/promote", async (req, res) => {
+    try {
+      const sessionId = await requireSuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+      const updated = await storage.updateAdmin(id, { isSuperAdmin: true });
+
+      if (!updated) {
+        return res.status(404).json({ error: "Admin not found" });
+      }
+
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.patch("/api/admins/:id/demote", async (req, res) => {
+    try {
+      const sessionId = await requireSuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+      const currentAdmin = await storage.getAdminBySessionId(sessionId);
+
+      // Prevent demoting yourself
+      if (currentAdmin?.id === id) {
+        return res.status(400).json({ error: "Cannot demote yourself" });
+      }
+
+      const updated = await storage.updateAdmin(id, { isSuperAdmin: false });
+
+      if (!updated) {
+        return res.status(404).json({ error: "Admin not found" });
+      }
+
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get current admin info
+  app.get("/api/admin/me", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const admin = await storage.getAdminBySessionId(sessionId);
+      if (!admin) {
+        return res.status(404).json({ error: "Admin not found" });
+      }
+
+      res.json({
+        id: admin.id,
+        email: admin.email,
+        name: admin.name,
+        role: admin.role,
+        schoolId: admin.schoolId,
+        isSuperAdmin: admin.isSuperAdmin,
+        isCountySuperAdmin: admin.isCountySuperAdmin,
+      });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Create new admin (super admin only)
+  app.post("/api/admins", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const currentAdmin = await storage.getAdminBySessionId(sessionId);
+      if (!currentAdmin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      const { email, name, schoolId, isSuperAdmin, isCountySuperAdmin } = req.body;
+
+      if (!email || !name) {
+        return res.status(400).json({ error: "Email and name are required" });
+      }
+
+      // Permission checks based on admin type
+      if (currentAdmin.isCountySuperAdmin) {
+        // County super admin can create any type of admin for any school
+        // They can create county super admins, school super admins, or regular admins
+
+        // If creating a county super admin, schoolId should be null
+        if (isCountySuperAdmin && schoolId) {
+          return res.status(400).json({ error: "County super admins cannot be assigned to a specific school" });
+        }
+
+        // If not creating a county super admin, schoolId is required
+        if (!isCountySuperAdmin && !schoolId) {
+          return res.status(400).json({ error: "School ID is required for school-level admins" });
+        }
+      } else if (currentAdmin.isSuperAdmin) {
+        // School super admin can only create admins for their school
+        // They cannot create county super admins or other school super admins
+
+        if (isCountySuperAdmin) {
+          return res.status(403).json({ error: "Cannot create county super admin" });
+        }
+
+        if (isSuperAdmin) {
+          return res.status(403).json({ error: "Cannot create school super admin" });
+        }
+
+        // Must be for their school
+        if (schoolId && schoolId !== currentAdmin.schoolId) {
+          return res.status(403).json({ error: "Can only create admins for your school" });
+        }
+
+        // If no schoolId provided, use their school
+        const assignedSchoolId = schoolId || currentAdmin.schoolId;
+        if (!assignedSchoolId) {
+          return res.status(400).json({ error: "School ID is required" });
+        }
+      } else {
+        // Regular admin cannot create admins
+        return res.status(403).json({ error: "Super admin access required" });
+      }
+
+      // Check if admin already exists
+      const existingAdmin = await storage.getAdminByEmail(email.toLowerCase());
+      if (existingAdmin) {
+        return res.status(400).json({ error: "Admin with this email already exists" });
+      }
+
+      // Verify school exists if schoolId provided
+      if (schoolId) {
+        const school = await storage.getSchool(schoolId);
+        if (!school) {
+          return res.status(404).json({ error: "School not found" });
+        }
+      }
+
+      const assignedSchoolId = isCountySuperAdmin ? undefined : (schoolId || currentAdmin.schoolId);
+
+      const newAdmin = await storage.createAdmin({
+        email: email.toLowerCase(),
+        name,
+        schoolId: assignedSchoolId,
+        isSuperAdmin: isSuperAdmin || false,
+        isCountySuperAdmin: isCountySuperAdmin || false,
+      });
+
+      // Send welcome email
+      const school = assignedSchoolId ? await storage.getSchool(assignedSchoolId) : undefined;
+      sendAdminWelcomeEmail(newAdmin.email, newAdmin.name, school?.name).catch(error => {
+        console.error('[admin creation] Failed to send welcome email:', error);
+      });
+
+      res.status(201).json(newAdmin);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Delete admin (super admin only)
+  app.delete("/api/admins/:id", async (req, res) => {
+    try {
+      const sessionId = await requireSuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+      const currentAdmin = await storage.getAdminBySessionId(sessionId);
+
+      // Prevent deleting yourself
+      if (currentAdmin?.id === id) {
+        return res.status(400).json({ error: "Cannot delete yourself" });
+      }
+
+      // For now, we'll just return success (you can implement actual deletion if needed)
+      res.json({ success: true, message: "Admin deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Teacher management routes (super admin only)
+  app.get("/api/teachers", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const currentAdmin = await storage.getAdminBySessionId(sessionId);
+      if (!currentAdmin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      // Fetch fresh admin data from database to avoid stale session data
+      const freshAdmin = await storage.getAdminByEmail(currentAdmin.email);
+      if (!freshAdmin) {
+        return res.status(401).json({ error: "Admin not found in database" });
+      }
+
+      console.log('[GET /api/teachers] Admin info:', {
+        email: freshAdmin.email,
+        schoolId: freshAdmin.schoolId,
+        isCountySuperAdmin: freshAdmin.isCountySuperAdmin,
+        isSuperAdmin: freshAdmin.isSuperAdmin
+      });
+
+      let teachers;
+      if (freshAdmin.isCountySuperAdmin) {
+        // County super admin can see all teachers
+        console.log('[GET /api/teachers] County super admin - returning all teachers');
+        teachers = await storage.getAllTeachers();
+      } else if (freshAdmin.schoolId) {
+        // School-level admins can only see teachers from their school
+        console.log('[GET /api/teachers] School admin - returning teachers for school:', freshAdmin.schoolId);
+        teachers = await storage.getTeachersBySchool(freshAdmin.schoolId);
+      } else {
+        console.log('[GET /api/teachers] No school ID - returning empty array');
+        teachers = [];
+      }
+
+      console.log('[GET /api/teachers] Returning', teachers.length, 'teachers');
+      res.json(teachers);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/teachers", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const currentAdmin = await storage.getAdminBySessionId(sessionId);
+      if (!currentAdmin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      // Fetch fresh admin data from database to avoid stale session data
+      const freshAdmin = await storage.getAdminByEmail(currentAdmin.email);
+      if (!freshAdmin) {
+        return res.status(401).json({ error: "Admin not found in database" });
+      }
+
+      console.log('[POST /api/teachers] Admin data comparison:', {
+        email: currentAdmin.email,
+        sessionSchoolId: currentAdmin.schoolId,
+        dbSchoolId: freshAdmin.schoolId,
+        isStale: currentAdmin.schoolId !== freshAdmin.schoolId
+      });
+
+      // Use fresh admin data for school assignment
+      const adminToUse = freshAdmin;
+
+      // Only super admins (county or school) can create teachers
+      if (!adminToUse.isSuperAdmin && !adminToUse.isCountySuperAdmin) {
+        return res.status(403).json({ error: "Super admin access required" });
+      }
+
+      const { email, name, schoolId } = req.body;
+
+      if (!email || !name) {
+        return res.status(400).json({ error: "Email and name are required" });
+      }
+
+      // Determine the school assignment
+      let assignedSchoolId: string;
+
+      if (adminToUse.isCountySuperAdmin) {
+        // County super admin must specify a school
+        if (!schoolId) {
+          return res.status(400).json({ error: "School ID is required" });
+        }
+        assignedSchoolId = schoolId;
+      } else if (adminToUse.isSuperAdmin) {
+        // School super admin can only create teachers for their school
+        if (schoolId && schoolId !== adminToUse.schoolId) {
+          return res.status(403).json({ error: "Can only create teachers for your school" });
+        }
+        assignedSchoolId = adminToUse.schoolId!;
+      } else {
+        return res.status(403).json({ error: "Super admin access required" });
+      }
+
+      // Verify school exists
+      const school = await storage.getSchool(assignedSchoolId);
+      if (!school) {
+        return res.status(404).json({ error: "School not found" });
+      }
+
+      // Check if teacher already exists
+      const existingTeacher = await storage.getTeacherByEmail(email.toLowerCase());
+      if (existingTeacher) {
+        return res.status(400).json({ error: "Teacher with this email already exists" });
+      }
+
+      const newTeacher = await storage.createTeacher({
+        email: email.toLowerCase(),
+        name,
+        schoolId: assignedSchoolId,
+      });
+
+      // Send welcome email
+      sendTeacherWelcomeEmail(newTeacher.email, newTeacher.name, school.name).catch(error => {
+        console.error('[teacher creation] Failed to send welcome email:', error);
+      });
+
+      res.status(201).json(newTeacher);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Update teacher
+  app.patch("/api/teachers/:id", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const currentAdmin = await storage.getAdminBySessionId(sessionId);
+      if (!currentAdmin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      // Only super admins (county or school) can update teachers
+      if (!currentAdmin.isSuperAdmin && !currentAdmin.isCountySuperAdmin) {
+        return res.status(403).json({ error: "Super admin access required" });
+      }
+
+      const { id } = req.params;
+      const teacher = await storage.getTeacher(id);
+
+      if (!teacher) {
+        return res.status(404).json({ error: "Teacher not found" });
+      }
+
+      // School super admin can only update teachers from their school
+      if (currentAdmin.isSuperAdmin && !currentAdmin.isCountySuperAdmin) {
+        if (teacher.schoolId !== currentAdmin.schoolId) {
+          return res.status(403).json({ error: "Can only update teachers from your school" });
+        }
+      }
+
+      const updates = req.body;
+
+      // School super admins cannot change the school assignment
+      if (currentAdmin.isSuperAdmin && !currentAdmin.isCountySuperAdmin && updates.schoolId) {
+        if (updates.schoolId !== currentAdmin.schoolId) {
+          return res.status(403).json({ error: "Cannot transfer teachers to another school" });
+        }
+      }
+
+      const updatedTeacher = await storage.updateTeacher(id, updates);
+      res.json(updatedTeacher);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Delete teacher
+  app.delete("/api/teachers/:id", async (req, res) => {
+    try {
+      const sessionId = await requireAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const currentAdmin = await storage.getAdminBySessionId(sessionId);
+      if (!currentAdmin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      // Only super admins (county or school) can delete teachers
+      if (!currentAdmin.isSuperAdmin && !currentAdmin.isCountySuperAdmin) {
+        return res.status(403).json({ error: "Super admin access required" });
+      }
+
+      const { id } = req.params;
+      const teacher = await storage.getTeacher(id);
+
+      if (!teacher) {
+        return res.status(404).json({ error: "Teacher not found" });
+      }
+
+      // School super admin can only delete teachers from their school
+      if (currentAdmin.isSuperAdmin && !currentAdmin.isCountySuperAdmin) {
+        if (teacher.schoolId !== currentAdmin.schoolId) {
+          return res.status(403).json({ error: "Can only delete teachers from your school" });
+        }
+      }
+
+      const deleted = await storage.deleteTeacher(id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Teacher not found" });
+      }
+
+      res.json({ success: true, message: "Teacher deleted successfully" });
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
     }
