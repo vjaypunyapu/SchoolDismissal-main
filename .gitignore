@@ -14,5 +14,9 @@ yarn-error.log*
 *.tgz
 *.tar.gz
 
+# Environment variables (never commit)
+.env
+.env.*
+
 # Kubernetes secrets (never commit)
 k8s/secret.yaml
