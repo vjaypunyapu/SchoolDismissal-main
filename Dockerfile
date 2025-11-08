@@ -4,6 +4,10 @@
 FROM node:20-alpine AS build
 WORKDIR /app
 
+# Accept build arguments for environment variables needed at build time
+ARG VITE_GOOGLE_MAPS_API_KEY
+ENV VITE_GOOGLE_MAPS_API_KEY=$VITE_GOOGLE_MAPS_API_KEY
+
 # Copy package files
 COPY package.json package-lock.json ./
 
@@ -31,11 +35,14 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY drizzle.config.ts ./
 COPY tsconfig.json ./
 
+# Copy server source code
+COPY server ./server
+
 # Copy shared schema
 COPY shared ./shared
 
-# Copy built files from build stage
-COPY --from=build /app/dist ./dist
+# Copy built client files from build stage
+COPY --from=build /app/dist/public ./dist/public
 
 # Copy migrations
 COPY --from=build /app/migrations ./migrations
@@ -55,5 +62,5 @@ EXPOSE 5001
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
   CMD node -e "require('http').get('http://localhost:5001/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})" || exit 1
 
-# Start the application
-CMD ["node", "dist/index.js"]
+# Start the application with tsx (TypeScript runtime)
+CMD ["npx", "tsx", "server/index.ts"]

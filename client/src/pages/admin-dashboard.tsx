@@ -20,6 +20,7 @@ import { insertAnnouncementSchema, type Announcement, insertPickupZoneSchema, ty
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
+import { MapLocationPicker } from "@/components/MapLocationPicker";
 
 interface DismissalEvent {
   id: string;
@@ -1029,6 +1030,9 @@ function PickupZonesManagement() {
       description: "",
       color: "#3b82f6",
       capacity: "",
+      centerLat: undefined,
+      centerLng: undefined,
+      radius: 50,
     },
   });
 
@@ -1112,6 +1116,9 @@ function PickupZonesManagement() {
       description: zone.description || "",
       color: zone.color,
       capacity: zone.capacity || "",
+      centerLat: zone.centerLat || undefined,
+      centerLng: zone.centerLng || undefined,
+      radius: zone.radius || 50,
     });
     setDialogOpen(true);
   };
@@ -1143,7 +1150,7 @@ function PickupZonesManagement() {
                   New Pickup Zone
                 </Button>
               </DialogTrigger>
-              <DialogContent className="max-w-2xl">
+              <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>
                     {editingZone ? "Edit Pickup Zone" : "Create New Pickup Zone"}
@@ -1211,17 +1218,39 @@ function PickupZonesManagement() {
                         <FormItem>
                           <FormLabel>Capacity (Optional)</FormLabel>
                           <FormControl>
-                            <Input 
-                              placeholder="e.g., 10 cars" 
+                            <Input
+                              placeholder="e.g., 10 cars"
                               {...field}
                               value={field.value || ""}
-                              data-testid="input-zone-capacity" 
+                              data-testid="input-zone-capacity"
                             />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
+
+                    <div className="space-y-2">
+                      <FormLabel>Pickup Zone Location</FormLabel>
+                      <MapLocationPicker
+                        onLocationSelect={(location) => {
+                          form.setValue('centerLat', location.lat);
+                          form.setValue('centerLng', location.lng);
+                          form.setValue('radius', location.radius);
+                        }}
+                        initialLocation={
+                          form.getValues('centerLat') && form.getValues('centerLng')
+                            ? {
+                                lat: form.getValues('centerLat')!,
+                                lng: form.getValues('centerLng')!,
+                                radius: form.getValues('radius') || 50
+                              }
+                            : undefined
+                        }
+                        className="w-full h-80 rounded-lg"
+                      />
+                    </div>
+
                     <DialogFooter>
                       <Button 
                         type="submit" 

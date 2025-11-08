@@ -255,4 +255,40 @@
   .status-picked-up {
     @apply bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400;
   }
+
+  /* Google Places Autocomplete styling */
+  .pac-container {
+    @apply shadow-lg border border-border rounded-lg mt-1;
+    z-index: 9999 !important;
+    font-family: var(--font-sans) !important;
+  }
+
+  .pac-item {
+    @apply px-4 py-2 cursor-pointer;
+    border-top: none !important;
+  }
+
+  .pac-item:hover {
+    @apply bg-muted;
+  }
+
+  .pac-item-query {
+    @apply font-medium text-foreground;
+  }
+
+  .pac-matched {
+    @apply font-semibold text-primary;
+  }
+
+  .pac-icon {
+    display: none;
+  }
+
+  .dark .pac-container {
+    @apply bg-card text-foreground;
+  }
+
+  .dark .pac-item:hover {
+    @apply bg-muted;
+  }
 }

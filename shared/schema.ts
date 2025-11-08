@@ -148,6 +148,9 @@ export const pickupZones = pgTable("pickup_zones", {
   name: text("name").notNull(), // "Front Door", "Back Entrance", "Gym"
   description: text("description"),
   color: text("color").notNull().default("#3b82f6"), // Color for UI display
+  centerLat: real("center_lat"), // Geofence center latitude
+  centerLng: real("center_lng"), // Geofence center longitude
+  radius: real("radius").default(50), // Geofence radius in meters, default 50m
   isActive: boolean("is_active").notNull().default(true),
   capacity: varchar("capacity"), // Max cars at once
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -401,6 +404,9 @@ export const insertPickupZoneSchema = createInsertSchema(pickupZones).pick({
   name: true,
   description: true,
   color: true,
+  centerLat: true,
+  centerLng: true,
+  radius: true,
   capacity: true,
 });
 
