@@ -291,4 +291,86 @@
   .dark .pac-item:hover {
     @apply bg-muted;
   }
+
+  /* ============================================
+   * Mobile Optimizations
+   * ============================================ */
+
+  /* Improve touch targets on mobile */
+  @media (max-width: 768px) {
+    button, a, input, select, textarea {
+      min-height: 44px; /* Apple's recommended minimum touch target */
+      min-width: 44px;
+    }
+
+    /* Larger tap targets for interactive elements */
+    .btn, [role="button"] {
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+    }
+
+    /* Prevent text size adjustment on orientation change */
+    html {
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
+    }
+
+    /* Smoother scrolling on mobile */
+    * {
+      -webkit-overflow-scrolling: touch;
+    }
+
+    /* Better tap highlighting */
+    button, a {
+      -webkit-tap-highlight-color: rgba(59, 130, 246, 0.1);
+    }
+
+    /* Prevent zoom on input focus (iOS Safari) */
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="number"],
+    input[type="tel"],
+    input[type="url"],
+    input[type="search"],
+    textarea,
+    select {
+      font-size: 16px; /* Prevents zoom on iOS */
+    }
+
+    /* Optimize card spacing for mobile */
+    .card {
+      margin: 0.5rem 0;
+    }
+
+    /* Stack grid items on small screens */
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Tablet optimizations */
+  @media (min-width: 768px) and (max-width: 1024px) {
+    .grid-cols-2 {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  /* Improve performance for animations */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  /* Dark mode for mobile browsers */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+    }
+  }
 }

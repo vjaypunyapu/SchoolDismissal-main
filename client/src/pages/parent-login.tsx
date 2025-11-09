@@ -10,11 +10,11 @@ import { z } from "zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { User, Mail, GraduationCap, Users, Shield } from "lucide-react";
+import { User, Mail, GraduationCap, Users, Shield, KeyRound, Eye, EyeOff } from "lucide-react";
 
 const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
-  name: z.string().min(1, "Name is required"),
+  password: z.string().min(1, "Password is required"),
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
@@ -22,12 +22,13 @@ type LoginForm = z.infer<typeof loginSchema>;
 export default function ParentLogin() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
       email: "",
-      name: "",
+      password: "",
     },
   });
 
@@ -146,26 +147,53 @@ export default function ParentLogin() {
                     
                     <FormField
                       control={form.control}
-                      name="name"
+                      name="password"
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel className="text-base font-medium flex items-center gap-2">
-                            <User className="h-4 w-4" />
-                            Full Name
+                            <KeyRound className="h-4 w-4" />
+                            Password
                           </FormLabel>
                           <FormControl>
-                            <Input
-                              {...field}
-                              placeholder="Your full name"
-                              className="h-12 text-base border-2 border-border/50 focus:border-primary"
-                              data-testid="input-name"
-                            />
+                            <div className="relative">
+                              <Input
+                                {...field}
+                                type={showPassword ? "text" : "password"}
+                                placeholder="Enter your password"
+                                className="h-12 text-base border-2 border-border/50 focus:border-primary pr-12"
+                                data-testid="input-password"
+                              />
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                                onClick={() => setShowPassword(!showPassword)}
+                              >
+                                {showPassword ? (
+                                  <EyeOff className="h-4 w-4 text-muted-foreground" />
+                                ) : (
+                                  <Eye className="h-4 w-4 text-muted-foreground" />
+                                )}
+                              </Button>
+                            </div>
                           </FormControl>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
-                    
+
+                    <div className="flex items-center justify-end">
+                      <Button
+                        type="button"
+                        variant="link"
+                        className="text-sm px-0 h-auto"
+                        onClick={() => setLocation("/request-password-reset")}
+                      >
+                        Forgot password?
+                      </Button>
+                    </div>
+
                     <Button
                       type="submit"
                       className="w-full h-12 text-base font-semibold btn-gradient"
@@ -183,9 +211,22 @@ export default function ParentLogin() {
                     </Button>
                   </form>
                 </Form>
-                
+
                 <div className="pt-4 border-t border-border/30">
-                  <p className="text-center text-sm text-muted-foreground mb-4">
+                  <p className="text-center text-sm text-muted-foreground mb-3">
+                    Don't have an account?
+                  </p>
+
+                  <Button
+                    variant="outline"
+                    className="w-full justify-center gap-2 h-11 border-primary/50 hover:bg-primary hover:text-white transition-colors mb-4"
+                    onClick={() => setLocation("/parent-register")}
+                  >
+                    <User className="h-4 w-4" />
+                    Create Parent Account
+                  </Button>
+
+                  <p className="text-center text-sm text-muted-foreground mb-4 mt-6">
                     Need access to a different portal?
                   </p>
                   

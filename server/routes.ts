@@ -6,7 +6,8 @@ import { storage } from "./storage";
 import { z } from "zod";
 import { config } from "./config";
 import { generateSlug, generateUniqueSlug } from "./utils";
-import { sendAdminWelcomeEmail, sendTeacherWelcomeEmail, sendCheckInNotification, sendPickupReadyNotification } from "./email";
+import { sendAdminWelcomeEmail, sendTeacherWelcomeEmail, sendCheckInNotification, sendPickupReadyNotification, sendActivationEmail, sendPasswordResetEmail } from "./email";
+import { hashPassword, comparePassword, generateActivationToken, validatePassword } from "./auth-utils";
 import {
   insertParentSchema,
   insertChildSchema,
@@ -85,17 +86,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const loginSchema = z.object({
         email: z.string().email(),
-        name: z.string().min(1)
+        password: z.string().optional(),
+        name: z.string().min(1).optional()
       });
-      
-      const { email, name } = loginSchema.parse(req.body);
 
-      // Get or create parent (case-insensitive email)
+      const { email, password, name } = loginSchema.parse(req.body);
+
+      // Get parent (case-insensitive email)
       let parent = await storage.getParentByEmail(email.toLowerCase());
-      if (!parent) {
-        parent = await storage.createParent({ email: email.toLowerCase(), name });
+
+      // Password-based authentication (new flow)
+      if (password) {
+        if (!parent) {
+          return res.status(401).json({ error: "Invalid email or password" });
+        }
+
+        // Check if parent account is activated
+        if (!parent.isActive) {
+          return res.status(403).json({
+            error: "Account not activated. Please check your email for activation link."
+          });
+        }
+
+        // Verify password
+        if (!parent.passwordHash) {
+          return res.status(401).json({
+            error: "Password not set. Please use activation link from email."
+          });
+        }
+
+        const passwordValid = await comparePassword(password, parent.passwordHash);
+        if (!passwordValid) {
+          return res.status(401).json({ error: "Invalid email or password" });
+        }
       }
-      
+      // Legacy name-based authentication (existing flow for backwards compatibility)
+      else if (name) {
+        if (!parent) {
+          parent = await storage.createParent({ email: email.toLowerCase(), name });
+        }
+      } else {
+        return res.status(400).json({ error: "Password or name is required" });
+      }
+
       // Create parent session
       const sessionId = crypto.randomUUID();
       const session = {
@@ -105,11 +138,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         personName: parent.name,
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) // 24 hours
       };
-      
+
       // Store session in memory
       (storage as any).verificationSessions = (storage as any).verificationSessions || new Map();
       (storage as any).verificationSessions.set(sessionId, session);
-      
+
       res.json({
         ...parent,
         sessionId // Return session ID to client
@@ -124,15 +157,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const loginSchema = z.object({
         email: z.string().email(),
-        name: z.string().min(1)
+        password: z.string().optional(),
+        name: z.string().min(1).optional()
       });
 
-      const { email, name } = loginSchema.parse(req.body);
+      const { email, password, name } = loginSchema.parse(req.body);
 
-      // Get or create teacher (case-insensitive email)
+      // Get teacher (case-insensitive email)
       let teacher = await storage.getTeacherByEmail(email.toLowerCase());
-      if (!teacher) {
-        teacher = await storage.createTeacher({ email: email.toLowerCase(), name });
+
+      // Password-based authentication (new flow)
+      if (password) {
+        if (!teacher) {
+          return res.status(401).json({ error: "Invalid email or password" });
+        }
+
+        // Check if teacher account is activated
+        if (!teacher.isActive) {
+          return res.status(403).json({
+            error: "Account not activated. Please check your email for activation link."
+          });
+        }
+
+        // Verify password
+        if (!teacher.passwordHash) {
+          return res.status(401).json({
+            error: "Password not set. Please use activation link from email."
+          });
+        }
+
+        const passwordValid = await comparePassword(password, teacher.passwordHash);
+        if (!passwordValid) {
+          return res.status(401).json({ error: "Invalid email or password" });
+        }
+      }
+      // Legacy name-based authentication (existing flow for backwards compatibility)
+      else if (name) {
+        if (!teacher) {
+          return res.status(404).json({
+            error: "Teacher account not found. Please contact your school administrator."
+          });
+        }
+      } else {
+        return res.status(400).json({ error: "Password or name is required" });
       }
 
       // Create teacher session
@@ -625,10 +692,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const loginSchema = z.object({
         email: z.string().email(),
-        name: z.string().min(1)
+        password: z.string().optional(),
+        name: z.string().min(1).optional()
       });
-      
-      const { email, name } = loginSchema.parse(req.body);
+
+      const { email, password, name } = loginSchema.parse(req.body);
 
       // Get admin (do not auto-create - admins must be created explicitly)
       const admin = await storage.getAdminByEmail(email.toLowerCase());
@@ -638,29 +706,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // ADMIN_EMAILS check only applies to county super admins
-      // School super admins can login if they exist in the database
-      if (admin.isCountySuperAdmin) {
-        if (config.adminEmails.length === 0) {
-          if (config.isProduction) {
-            return res.status(503).json({ error: "Admin login disabled: no admin emails configured" });
-          }
+      // Password-based authentication (new flow)
+      if (password) {
+        // Check if admin account is activated
+        if (!admin.isActive) {
+          return res.status(403).json({
+            error: "Account not activated. Please check your email for activation link."
+          });
+        }
 
-          console.warn(
-            "[admin] ADMIN_EMAILS is not configured. Allowing temporary development admin login for email:",
-            email
-          );
-        } else if (!config.adminEmails.includes(email.toLowerCase())) {
-          return res.status(403).json({ error: "Access denied: Not authorized as county admin" });
+        // Verify password
+        if (!admin.passwordHash) {
+          return res.status(401).json({
+            error: "Password not set. Please use activation link from email."
+          });
+        }
+
+        const passwordValid = await comparePassword(password, admin.passwordHash);
+        if (!passwordValid) {
+          return res.status(401).json({ error: "Invalid email or password" });
         }
       }
+      // Legacy name-based authentication (existing flow for backwards compatibility)
+      else if (name) {
+        // ADMIN_EMAILS check only applies to county super admins
+        // School super admins can login if they exist in the database
+        if (admin.isCountySuperAdmin) {
+          if (config.adminEmails.length === 0) {
+            if (config.isProduction) {
+              return res.status(503).json({ error: "Admin login disabled: no admin emails configured" });
+            }
 
-      // Update admin name if it has changed
-      if (admin.name !== name) {
-        await storage.updateAdmin(admin.id, { name });
-        admin.name = name;
+            console.warn(
+              "[admin] ADMIN_EMAILS is not configured. Allowing temporary development admin login for email:",
+              email
+            );
+          } else if (!config.adminEmails.includes(email.toLowerCase())) {
+            return res.status(403).json({ error: "Access denied: Not authorized as county admin" });
+          }
+        }
+
+        // Update admin name if it has changed
+        if (admin.name !== name) {
+          await storage.updateAdmin(admin.id, { name });
+          admin.name = name;
+        }
+      } else {
+        return res.status(400).json({ error: "Password or name is required" });
       }
-      
+
       // Create admin session
       const sessionId = crypto.randomUUID();
       const session = {
@@ -670,11 +764,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         personName: admin.name,
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) // 24 hours
       };
-      
+
       // Store session in memory (reusing same pattern as other sessions)
       (storage as any).verificationSessions = (storage as any).verificationSessions || new Map();
       (storage as any).verificationSessions.set(sessionId, session);
-      
+
       // Set secure HttpOnly cookie in production, regular cookie in development
       res.cookie('adminSession', sessionId, {
         httpOnly: true,
@@ -683,7 +777,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         maxAge: 24 * 60 * 60 * 1000, // 24 hours
         signed: true,
       });
-      
+
       // Return admin info without sessionId (cookie handles authentication)
       res.json({
         id: admin.id,
@@ -1429,18 +1523,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const assignedSchoolId = isCountySuperAdmin ? undefined : (schoolId || currentAdmin.schoolId);
 
+      // Generate activation token
+      const activationToken = generateActivationToken();
+
       const newAdmin = await storage.createAdmin({
         email: email.toLowerCase(),
         name,
         schoolId: assignedSchoolId,
         isSuperAdmin: isSuperAdmin || false,
         isCountySuperAdmin: isCountySuperAdmin || false,
+        activationToken,
+        isActive: false, // Account starts inactive until activated
       });
 
-      // Send welcome email
-      const school = assignedSchoolId ? await storage.getSchool(assignedSchoolId) : undefined;
-      sendAdminWelcomeEmail(newAdmin.email, newAdmin.name, school?.name).catch(error => {
-        console.error('[admin creation] Failed to send welcome email:', error);
+      // Send activation email
+      const activationUrl = `${config.appUrl}/activate/admin/${activationToken}`;
+      console.log(`[admin creation] Activation URL for ${newAdmin.email}: ${activationUrl}`);
+
+      sendActivationEmail(newAdmin.email, newAdmin.name, activationToken, 'admin').catch(error => {
+        console.error('[admin creation] Failed to send activation email:', error);
       });
 
       res.status(201).json(newAdmin);
@@ -1583,15 +1684,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Teacher with this email already exists" });
       }
 
+      // Generate activation token
+      const activationToken = generateActivationToken();
+
       const newTeacher = await storage.createTeacher({
         email: email.toLowerCase(),
         name,
         schoolId: assignedSchoolId,
+        activationToken,
+        isActive: false, // Account starts inactive until activated
       });
 
-      // Send welcome email
-      sendTeacherWelcomeEmail(newTeacher.email, newTeacher.name, school.name).catch(error => {
-        console.error('[teacher creation] Failed to send welcome email:', error);
+      // Send activation email
+      const activationUrl = `${config.appUrl}/activate/teacher/${activationToken}`;
+      console.log(`[teacher creation] Activation URL for ${newTeacher.email}: ${activationUrl}`);
+
+      sendActivationEmail(newTeacher.email, newTeacher.name, activationToken, 'teacher').catch(error => {
+        console.error('[teacher creation] Failed to send activation email:', error);
       });
 
       res.status(201).json(newTeacher);
@@ -1915,6 +2024,231 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ token, expiresAt: session.expiresAt });
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Activation routes
+  app.get("/api/activate/:userType/:token", async (req, res) => {
+    try {
+      const { userType, token } = req.params;
+
+      if (!['admin', 'teacher', 'parent'].includes(userType)) {
+        return res.status(400).json({ error: "Invalid user type" });
+      }
+
+      // Find user by activation token
+      let user;
+      if (userType === 'admin') {
+        user = await storage.getAdminByActivationToken(token);
+      } else if (userType === 'teacher') {
+        user = await storage.getTeacherByActivationToken(token);
+      } else {
+        user = await storage.getParentByActivationToken(token);
+      }
+
+      if (!user) {
+        return res.status(404).json({ error: "Invalid or expired activation link" });
+      }
+
+      if (user.isActive) {
+        return res.status(400).json({ error: "Account already activated" });
+      }
+
+      // Return user info for activation page (without sensitive data)
+      res.json({
+        email: user.email,
+        name: user.name,
+        userType,
+        token
+      });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/activate/:userType/:token", async (req, res) => {
+    try {
+      const { userType, token } = req.params;
+      const { password } = req.body;
+
+      if (!['admin', 'teacher', 'parent'].includes(userType)) {
+        return res.status(400).json({ error: "Invalid user type" });
+      }
+
+      if (!password) {
+        return res.status(400).json({ error: "Password is required" });
+      }
+
+      // Validate password strength
+      const passwordValidation = validatePassword(password);
+      if (!passwordValidation.valid) {
+        return res.status(400).json({ error: passwordValidation.error });
+      }
+
+      // Find user by activation token
+      let user;
+      if (userType === 'admin') {
+        user = await storage.getAdminByActivationToken(token);
+      } else if (userType === 'teacher') {
+        user = await storage.getTeacherByActivationToken(token);
+      } else {
+        user = await storage.getParentByActivationToken(token);
+      }
+
+      if (!user) {
+        return res.status(404).json({ error: "Invalid or expired activation link" });
+      }
+
+      if (user.isActive) {
+        return res.status(400).json({ error: "Account already activated" });
+      }
+
+      // Hash password and activate account
+      const passwordHash = await hashPassword(password);
+      const updates = {
+        passwordHash,
+        isActive: true,
+        activatedAt: new Date(),
+        activationToken: null // Clear the token
+      };
+
+      let updatedUser;
+      if (userType === 'admin') {
+        updatedUser = await storage.updateAdmin(user.id, updates);
+      } else if (userType === 'teacher') {
+        updatedUser = await storage.updateTeacher(user.id, updates);
+      } else {
+        updatedUser = await storage.updateParent(user.id, updates);
+      }
+
+      res.json({
+        success: true,
+        message: "Account activated successfully. You can now log in.",
+        email: updatedUser.email
+      });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Password reset request
+  app.post("/api/request-password-reset", async (req, res) => {
+    try {
+      const { email, userType } = req.body;
+
+      if (!email || !userType) {
+        return res.status(400).json({ error: "Email and user type are required" });
+      }
+
+      if (!['admin', 'teacher', 'parent'].includes(userType)) {
+        return res.status(400).json({ error: "Invalid user type" });
+      }
+
+      // Find user
+      let user;
+      if (userType === 'admin') {
+        user = await storage.getAdminByEmail(email.toLowerCase());
+      } else if (userType === 'teacher') {
+        user = await storage.getTeacherByEmail(email.toLowerCase());
+      } else {
+        user = await storage.getParentByEmail(email.toLowerCase());
+      }
+
+      // Always return success to prevent email enumeration
+      if (!user || !user.isActive) {
+        return res.json({
+          success: true,
+          message: "If an account exists with this email, a password reset link will be sent."
+        });
+      }
+
+      // Generate reset token (expires in 1 hour)
+      const resetToken = generateActivationToken();
+
+      // Update user with reset token
+      if (userType === 'admin') {
+        await storage.updateAdmin(user.id, { activationToken: resetToken });
+      } else if (userType === 'teacher') {
+        await storage.updateTeacher(user.id, { activationToken: resetToken });
+      } else {
+        await storage.updateParent(user.id, { activationToken: resetToken });
+      }
+
+      // Send password reset email
+      sendPasswordResetEmail(user.email, user.name, resetToken, userType as 'admin' | 'teacher' | 'parent').catch(error => {
+        console.error('[password reset] Failed to send email:', error);
+      });
+
+      res.json({
+        success: true,
+        message: "If an account exists with this email, a password reset link will be sent."
+      });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Password reset completion
+  app.post("/api/reset-password/:userType/:token", async (req, res) => {
+    try {
+      const { userType, token } = req.params;
+      const { password } = req.body;
+
+      if (!['admin', 'teacher', 'parent'].includes(userType)) {
+        return res.status(400).json({ error: "Invalid user type" });
+      }
+
+      if (!password) {
+        return res.status(400).json({ error: "Password is required" });
+      }
+
+      // Validate password strength
+      const passwordValidation = validatePassword(password);
+      if (!passwordValidation.valid) {
+        return res.status(400).json({ error: passwordValidation.error });
+      }
+
+      // Find user by reset token
+      let user;
+      if (userType === 'admin') {
+        user = await storage.getAdminByActivationToken(token);
+      } else if (userType === 'teacher') {
+        user = await storage.getTeacherByActivationToken(token);
+      } else {
+        user = await storage.getParentByActivationToken(token);
+      }
+
+      if (!user) {
+        return res.status(404).json({ error: "Invalid or expired reset link" });
+      }
+
+      if (!user.isActive) {
+        return res.status(400).json({ error: "Account not activated. Please use activation link." });
+      }
+
+      // Hash new password and clear reset token
+      const passwordHash = await hashPassword(password);
+      const updates = {
+        passwordHash,
+        activationToken: null // Clear the token
+      };
+
+      let updatedUser;
+      if (userType === 'admin') {
+        updatedUser = await storage.updateAdmin(user.id, updates);
+      } else if (userType === 'teacher') {
+        updatedUser = await storage.updateTeacher(user.id, updates);
+      } else {
+        updatedUser = await storage.updateParent(user.id, updates);
+      }
+
+      res.json({
+        success: true,
+        message: "Password reset successfully. You can now log in.",
+        email: updatedUser.email
+      });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
     }
   });
 

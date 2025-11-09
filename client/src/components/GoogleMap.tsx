@@ -31,6 +31,7 @@ export function GoogleMap({
   const [error, setError] = useState<string | null>(null);
   const geofenceCircles = useRef<any[]>([]);
   const userMarker = useRef<any>(null);
+  const accuracyCircle = useRef<any>(null);
 
   useEffect(() => {
     const initializeMap = async () => {
@@ -55,6 +56,12 @@ export function GoogleMap({
           center,
           zoom,
           mapTypeId: window.google.maps.MapTypeId.ROADMAP,
+          // Mobile-friendly controls
+          gestureHandling: 'greedy', // Allows one-finger scrolling on mobile
+          zoomControl: true,
+          mapTypeControl: false, // Hide on mobile to save space
+          streetViewControl: false, // Hide on mobile
+          fullscreenControl: true,
           styles: [
             {
               featureType: "poi.school",
@@ -155,35 +162,63 @@ export function GoogleMap({
   useEffect(() => {
     if (!map || !userLocation) return;
 
-    // Remove existing user marker
+    const newPosition = { lat: userLocation.latitude, lng: userLocation.longitude };
+
+    // Update existing marker or create new one
     if (userMarker.current) {
-      userMarker.current.setMap(null);
+      // Just update the position - no flicker!
+      userMarker.current.setPosition(newPosition);
+    } else {
+      // Create marker only once
+      userMarker.current = new window.google.maps.Marker({
+        position: newPosition,
+        map,
+        title: "Your Location",
+        icon: {
+          url: 'https://maps.google.com/mapfiles/ms/icons/red-dot.png',
+          scaledSize: new window.google.maps.Size(32, 32)
+        }
+      });
     }
 
-    // Add new user marker
-    userMarker.current = new window.google.maps.Marker({
-      position: { lat: userLocation.latitude, lng: userLocation.longitude },
-      map,
-      title: "Your Location",
-      icon: {
-        url: 'https://maps.google.com/mapfiles/ms/icons/red-dot.png',
-        scaledSize: new window.google.maps.Size(32, 32)
-      },
-      animation: window.google.maps.Animation.DROP
-    });
-
-    // Add accuracy circle if available
+    // Update or create accuracy circle
     if (userLocation.accuracy && userLocation.accuracy > 0) {
-      new window.google.maps.Circle({
-        strokeColor: '#4ade80',
-        strokeOpacity: 0.8,
-        strokeWeight: 1,
-        fillColor: '#4ade80',
-        fillOpacity: 0.1,
-        map,
-        center: { lat: userLocation.latitude, lng: userLocation.longitude },
-        radius: userLocation.accuracy
-      });
+      if (accuracyCircle.current) {
+        // Update existing circle
+        accuracyCircle.current.setCenter(newPosition);
+        accuracyCircle.current.setRadius(userLocation.accuracy);
+      } else {
+        // Create circle only once
+        accuracyCircle.current = new window.google.maps.Circle({
+          strokeColor: '#4ade80',
+          strokeOpacity: 0.8,
+          strokeWeight: 1,
+          fillColor: '#4ade80',
+          fillOpacity: 0.1,
+          map,
+          center: newPosition,
+          radius: userLocation.accuracy
+        });
+      }
+    } else if (accuracyCircle.current) {
+      // Remove accuracy circle if no accuracy data
+      accuracyCircle.current.setMap(null);
+      accuracyCircle.current = null;
+    }
+
+    // Only pan to new location if it's significantly different (> 50 meters)
+    // This prevents unnecessary map movement
+    const currentCenter = map.getCenter();
+    if (currentCenter) {
+      const distance = window.google.maps.geometry.spherical.computeDistanceBetween(
+        new window.google.maps.LatLng(currentCenter.lat(), currentCenter.lng()),
+        new window.google.maps.LatLng(newPosition.lat, newPosition.lng)
+      );
+
+      // Only recenter if user moved more than 50 meters
+      if (distance > 50) {
+        map.panTo(newPosition);
+      }
     }
   }, [map, userLocation]);
 

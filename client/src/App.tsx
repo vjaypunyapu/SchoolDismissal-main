@@ -11,6 +11,11 @@ import TeacherDashboard from "@/pages/teacher-dashboard";
 import AuthorizedPickupPage from "@/pages/authorized-pickup";
 import AdminLogin from "@/pages/admin-login";
 import AdminDashboard from "@/pages/admin-dashboard";
+import ActivateAccount from "@/pages/activate-account";
+import RequestPasswordReset from "@/pages/request-password-reset";
+import ResetPassword from "@/pages/reset-password";
+import ParentRegister from "@/pages/parent-register";
+import AuthorizedPickupRegister from "@/pages/authorized-pickup-register";
 import PrivacyPolicy from "@/pages/privacy-policy";
 import DataRights from "@/pages/data-rights";
 import NotFound from "@/pages/not-found";
@@ -27,6 +32,15 @@ function Router() {
       <Route path="/admin-login" component={AdminLogin} />
       <Route path="/admin-dashboard" component={AdminDashboard} />
       <Route path="/admin/:adminId" component={AdminDashboard} />
+
+      {/* Account activation and password reset routes */}
+      <Route path="/activate/:userType/:token" component={ActivateAccount} />
+      <Route path="/request-password-reset" component={RequestPasswordReset} />
+      <Route path="/reset-password/:userType/:token" component={ResetPassword} />
+
+      {/* Registration routes */}
+      <Route path="/parent-register" component={ParentRegister} />
+      <Route path="/authorized-pickup-register" component={AuthorizedPickupRegister} />
 
       {/* School-specific routes */}
       <Route path="/school/:slug" component={ParentLogin} />

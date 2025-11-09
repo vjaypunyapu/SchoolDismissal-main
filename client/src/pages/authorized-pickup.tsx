@@ -409,6 +409,21 @@ export default function AuthorizedPickupPage() {
                     </Button>
                   </form>
                 </Form>
+
+                <div className="pt-4 border-t border-border/30 mt-6">
+                  <p className="text-center text-sm text-muted-foreground mb-3">
+                    Not registered yet?
+                  </p>
+
+                  <Button
+                    variant="outline"
+                    className="w-full justify-center gap-2 h-11 border-green-500/50 hover:bg-green-600 hover:text-white transition-colors"
+                    onClick={() => setLocation("/authorized-pickup-register")}
+                  >
+                    <ShieldCheckIcon className="h-4 w-4" />
+                    Register as Authorized Pickup
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           </div>

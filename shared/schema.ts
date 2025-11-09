@@ -9,10 +9,15 @@ export const parents = pgTable("parents", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   role: text("role").notNull().default("parent"),
+  passwordHash: text("password_hash"), // Hashed password
+  activationToken: text("activation_token"), // Token for email verification
+  isActive: boolean("is_active").notNull().default(false), // Account activation status
+  activatedAt: timestamp("activated_at"), // When account was activated
   phoneNumber: text("phone_number"), // For SMS notifications
   languagePreference: text("language_preference").notNull().default("en"), // en, es, zh
   notificationsEnabled: boolean("notifications_enabled").notNull().default(true),
   smsEnabled: boolean("sms_enabled").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
 // Children table
@@ -52,7 +57,12 @@ export const teachers = pgTable("teachers", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   role: text("role").notNull().default("teacher"),
+  passwordHash: text("password_hash"), // Hashed password
+  activationToken: text("activation_token"), // Token for email verification
+  isActive: boolean("is_active").notNull().default(false), // Account activation status
+  activatedAt: timestamp("activated_at"), // When account was activated
   schoolId: varchar("school_id").notNull(), // teachers must belong to a school
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
 // Authorized pickup persons table
@@ -88,6 +98,10 @@ export const admins = pgTable("admins", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   role: text("role").notNull().default("admin"),
+  passwordHash: text("password_hash"), // Hashed password
+  activationToken: text("activation_token"), // Token for email verification
+  isActive: boolean("is_active").notNull().default(false), // Account activation status
+  activatedAt: timestamp("activated_at"), // When account was activated
   schoolId: varchar("school_id"), // null for county super admin
   isSuperAdmin: boolean("is_super_admin").notNull().default(false),
   isCountySuperAdmin: boolean("is_county_super_admin").notNull().default(false),

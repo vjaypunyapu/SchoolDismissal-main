@@ -227,3 +227,122 @@ export async function sendPickupReadyNotification(parentEmail: string, childName
     html,
   });
 }
+
+/**
+ * Send activation email with verification link
+ */
+export async function sendActivationEmail(
+  email: string,
+  name: string,
+  activationToken: string,
+  userType: 'admin' | 'teacher' | 'parent'
+) {
+  const activationUrl = `${config.appUrl}/activate/${userType}/${activationToken}`;
+
+  const userTypeLabel = userType === 'admin' ? 'Administrator' : userType === 'teacher' ? 'Teacher' : 'Parent';
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; border-radius: 8px 8px 0 0; }
+        .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
+        .button { display: inline-block; background: #667eea; color: white; padding: 14px 28px; text-decoration: none; border-radius: 4px; margin: 20px 0; font-weight: bold; }
+        .footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+        .alert { background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="header">
+          <h1>🔐 Activate Your Account</h1>
+        </div>
+        <div class="content">
+          <h2>Hello ${name},</h2>
+          <p>Welcome to the School Dismissal System! Your ${userTypeLabel.toLowerCase()} account has been created.</p>
+          <p>To activate your account and set your password, please click the button below:</p>
+          <p style="text-align: center;">
+            <a href="${activationUrl}" class="button">Activate Account</a>
+          </p>
+          <div class="alert">
+            <strong>⚠️ Security Notice:</strong> This activation link will expire in 7 days. If you did not request this account, please ignore this email.
+          </div>
+          <p><strong>Your account email:</strong> ${email}</p>
+          <p>If the button above doesn't work, copy and paste this link into your browser:</p>
+          <p style="word-break: break-all; color: #667eea;">${activationUrl}</p>
+        </div>
+        <div class="footer">
+          <p>&copy; ${new Date().getFullYear()} School Dismissal System. All rights reserved.</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: email,
+    subject: `Activate Your School Dismissal Account`,
+    html,
+  });
+}
+
+/**
+ * Send password reset email
+ */
+export async function sendPasswordResetEmail(
+  email: string,
+  name: string,
+  resetToken: string,
+  userType: 'admin' | 'teacher' | 'parent'
+) {
+  const resetUrl = `${config.appUrl}/reset-password/${userType}/${resetToken}`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 30px; text-align: center; border-radius: 8px 8px 0 0; }
+        .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
+        .button { display: inline-block; background: #f5576c; color: white; padding: 14px 28px; text-decoration: none; border-radius: 4px; margin: 20px 0; font-weight: bold; }
+        .footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+        .alert { background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="header">
+          <h1>🔑 Reset Your Password</h1>
+        </div>
+        <div class="content">
+          <h2>Hello ${name},</h2>
+          <p>We received a request to reset your password for the School Dismissal System.</p>
+          <p>Click the button below to reset your password:</p>
+          <p style="text-align: center;">
+            <a href="${resetUrl}" class="button">Reset Password</a>
+          </p>
+          <div class="alert">
+            <strong>⚠️ Security Notice:</strong> This link will expire in 1 hour. If you did not request a password reset, please ignore this email and your password will remain unchanged.
+          </div>
+          <p>If the button above doesn't work, copy and paste this link into your browser:</p>
+          <p style="word-break: break-all; color: #f5576c;">${resetUrl}</p>
+        </div>
+        <div class="footer">
+          <p>&copy; ${new Date().getFullYear()} School Dismissal System. All rights reserved.</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: email,
+    subject: `Reset Your Password - School Dismissal System`,
+    html,
+  });
+}
