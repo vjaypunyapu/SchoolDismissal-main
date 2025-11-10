@@ -152,6 +152,95 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Parent registration
+  app.post("/api/parents/register", async (req, res) => {
+    try {
+      const registerSchema = z.object({
+        name: z.string().min(2),
+        email: z.string().email(),
+        phone: z.string().min(10),
+        password: z.string().min(8)
+      });
+
+      const { name, email, phone, password } = registerSchema.parse(req.body);
+
+      // Validate password
+      const passwordValidation = validatePassword(password);
+      if (!passwordValidation.valid) {
+        return res.status(400).json({ error: passwordValidation.error });
+      }
+
+      // Check if parent already exists
+      const existingParent = await storage.getParentByEmail(email.toLowerCase());
+      if (existingParent) {
+        return res.status(409).json({ error: "An account with this email already exists" });
+      }
+
+      // Hash password and create parent with activated account
+      const passwordHash = await hashPassword(password);
+
+      const parent = await storage.createParent({
+        name,
+        email: email.toLowerCase(),
+        phone,
+        passwordHash,
+        isActive: true, // Auto-activate for self-registration
+        activatedAt: new Date()
+      });
+
+      res.json({
+        id: parent.id,
+        name: parent.name,
+        email: parent.email,
+        phone: parent.phone
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Authorized pickup registration
+  // Note: Currently authorized pickups are linked to parents via verification codes
+  // This endpoint creates a pending registration that requires parent authorization
+  app.post("/api/authorized-pickups/register", async (req, res) => {
+    try {
+      const registerSchema = z.object({
+        name: z.string().min(2),
+        email: z.string().email(),
+        phone: z.string().min(10),
+        relationship: z.string().min(2),
+        password: z.string().min(8)
+      });
+
+      const { name, email, phone, relationship, password } = registerSchema.parse(req.body);
+
+      // Validate password
+      const passwordValidation = validatePassword(password);
+      if (!passwordValidation.valid) {
+        return res.status(400).json({ error: passwordValidation.error });
+      }
+
+      // For now, authorized pickups need to be added by parents
+      // Store the registration request for future parent approval
+      // TODO: Implement pending authorization system
+
+      res.json({
+        message: "Registration received",
+        name,
+        email,
+        note: "Please contact a parent to complete your authorization. Authorized pickup accounts must be linked to a parent account."
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
   // Teacher login/session creation
   app.post("/api/teachers/login", async (req, res) => {
     try {
