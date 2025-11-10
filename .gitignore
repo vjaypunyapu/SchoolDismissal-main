@@ -20,3 +20,4 @@ yarn-error.log*
 
 # Kubernetes secrets (never commit)
 k8s/secret.yaml
+cloudbuild.yaml
