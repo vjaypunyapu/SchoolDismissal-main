@@ -19,23 +19,43 @@ export async function sendEmail(options: EmailOptions): Promise<boolean> {
     return false;
   }
 
+  const fromAddress = config.emailFrom || 'School Dismissal <noreply@yourdomain.com>';
+
+  console.log('[email] Sending email:', {
+    from: fromAddress,
+    to: options.to,
+    subject: options.subject
+  });
+
   try {
     const { data, error } = await resend.emails.send({
-      from: config.emailFrom || 'School Dismissal <noreply@yourdomain.com>',
+      from: fromAddress,
       to: options.to,
       subject: options.subject,
       html: options.html,
     });
 
     if (error) {
-      console.error('[email] Failed to send email:', error);
+      console.error('[email] Failed to send email:', {
+        to: options.to,
+        subject: options.subject,
+        error: error
+      });
       return false;
     }
 
-    console.log('[email] Email sent successfully:', data?.id);
+    console.log('[email] ✓ Email sent successfully:', {
+      to: options.to,
+      subject: options.subject,
+      emailId: data?.id
+    });
     return true;
   } catch (error) {
-    console.error('[email] Error sending email:', error);
+    console.error('[email] Exception while sending email:', {
+      to: options.to,
+      subject: options.subject,
+      error: error
+    });
     return false;
   }
 }

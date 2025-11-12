@@ -41,6 +41,9 @@ COPY server ./server
 # Copy shared schema
 COPY shared ./shared
 
+# Copy scripts
+COPY scripts ./scripts
+
 # Copy built client files from build stage
 COPY --from=build /app/dist/public ./dist/public
 

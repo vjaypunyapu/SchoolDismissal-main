@@ -56,12 +56,13 @@ export default function ParentRegister() {
         }),
       });
     },
-    onSuccess: (parent) => {
+    onSuccess: (response) => {
       toast({
         title: "Registration successful!",
-        description: `Welcome, ${parent.name}! You can now log in.`,
+        description: response.message || "Please check your email to activate your account.",
+        duration: 6000,
       });
-      setLocation("/");
+      form.reset();
     },
     onError: (error) => {
       toast({

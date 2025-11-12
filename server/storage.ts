@@ -59,13 +59,18 @@ export interface IStorage {
   // Parent methods
   getParent(id: string): Promise<Parent | undefined>;
   getParentByEmail(email: string): Promise<Parent | undefined>;
+  getParentByActivationToken(token: string): Promise<Parent | undefined>;
   createParent(parent: InsertParent): Promise<Parent>;
+  updateParent(id: string, updates: Partial<InsertParent>): Promise<Parent | undefined>;
 
   // Teacher methods
   getTeacher(id: string): Promise<Teacher | undefined>;
   getTeacherByEmail(email: string): Promise<Teacher | undefined>;
+  getTeacherByActivationToken(token: string): Promise<Teacher | undefined>;
   getAllTeachers(): Promise<Teacher[]>;
   createTeacher(teacher: InsertTeacher): Promise<Teacher>;
+  updateTeacher(id: string, updates: Partial<InsertTeacher>): Promise<Teacher | undefined>;
+  deleteTeacher(id: string): Promise<boolean>;
 
   // Child methods
   getChild(id: string): Promise<Child | undefined>;
@@ -92,6 +97,7 @@ export interface IStorage {
   
   // Admin methods
   getAdminByEmail(email: string): Promise<Admin | undefined>;
+  getAdminByActivationToken(token: string): Promise<Admin | undefined>;
   getAdminBySessionId(sessionId: string): Promise<Admin | undefined>;
   getAdmin(id: string): Promise<Admin | undefined>;
   getAllAdmins(): Promise<Admin[]>;
@@ -197,6 +203,14 @@ export class PostgresStorage implements IStorage {
     return parent;
   }
 
+  async getParentByActivationToken(token: string): Promise<Parent | undefined> {
+    const [parent] = await this.db
+      .select()
+      .from(schema.parents)
+      .where(eq(schema.parents.activationToken, token));
+    return parent;
+  }
+
   async createParent(insertParent: InsertParent): Promise<Parent> {
     const [parent] = await this.db
       .insert(schema.parents)
@@ -206,6 +220,15 @@ export class PostgresStorage implements IStorage {
       })
       .returning();
 
+    return parent;
+  }
+
+  async updateParent(id: string, updates: Partial<InsertParent>): Promise<Parent | undefined> {
+    const [parent] = await this.db
+      .update(schema.parents)
+      .set(updates)
+      .where(eq(schema.parents.id, id))
+      .returning();
     return parent;
   }
 
@@ -225,13 +248,41 @@ export class PostgresStorage implements IStorage {
     return teacher;
   }
 
+  async getTeacherByActivationToken(token: string): Promise<Teacher | undefined> {
+    const [teacher] = await this.db
+      .select()
+      .from(schema.teachers)
+      .where(eq(schema.teachers.activationToken, token));
+    return teacher;
+  }
+
   async getAllTeachers(): Promise<Teacher[]> {
     return await this.db
       .select()
       .from(schema.teachers);
   }
 
+  async updateTeacher(id: string, updates: Partial<InsertTeacher>): Promise<Teacher | undefined> {
+    const [teacher] = await this.db
+      .update(schema.teachers)
+      .set(updates)
+      .where(eq(schema.teachers.id, id))
+      .returning();
+    return teacher;
+  }
+
+  async deleteTeacher(id: string): Promise<boolean> {
+    const result = await this.db
+      .delete(schema.teachers)
+      .where(eq(schema.teachers.id, id));
+    return true;
+  }
+
   async createTeacher(insertTeacher: InsertTeacher): Promise<Teacher> {
+    console.log('[storage.createTeacher] Received insertTeacher:', JSON.stringify(insertTeacher, null, 2));
+    console.log('[storage.createTeacher] schoolId value:', insertTeacher.schoolId);
+    console.log('[storage.createTeacher] schoolId type:', typeof insertTeacher.schoolId);
+
     const [teacher] = await this.db
       .insert(schema.teachers)
       .values({
@@ -239,6 +290,10 @@ export class PostgresStorage implements IStorage {
         role: "teacher",
       })
       .returning();
+
+    console.log('[storage.createTeacher] Created teacher:', JSON.stringify(teacher, null, 2));
+    console.log('[storage.createTeacher] teacher.schoolId:', teacher.schoolId);
+
     return teacher;
   }
 
@@ -503,10 +558,25 @@ export class PostgresStorage implements IStorage {
   }
 
   async getAdminByEmail(email: string): Promise<Admin | undefined> {
+    console.log('[getAdminByEmail] Fetching admin for email:', email);
     const [admin] = await this.db
       .select()
       .from(schema.admins)
       .where(eq(schema.admins.email, email));
+    console.log('[getAdminByEmail] Raw result from database:', JSON.stringify(admin, null, 2));
+    console.log('[getAdminByEmail] schoolId field:', {
+      value: admin?.schoolId,
+      type: typeof admin?.schoolId,
+      length: admin?.schoolId?.length
+    });
+    return admin;
+  }
+
+  async getAdminByActivationToken(token: string): Promise<Admin | undefined> {
+    const [admin] = await this.db
+      .select()
+      .from(schema.admins)
+      .where(eq(schema.admins.activationToken, token));
     return admin;
   }
 
@@ -1116,11 +1186,25 @@ export class MemStorage implements IStorage {
     );
   }
 
+  async getParentByActivationToken(token: string): Promise<Parent | undefined> {
+    return Array.from(this.parents.values()).find(
+      (parent) => parent.activationToken === token,
+    );
+  }
+
   async createParent(insertParent: InsertParent): Promise<Parent> {
     const id = randomUUID();
     const parent: Parent = { ...insertParent, id, role: "parent" };
     this.parents.set(id, parent);
     return parent;
+  }
+
+  async updateParent(id: string, updates: Partial<InsertParent>): Promise<Parent | undefined> {
+    const parent = this.parents.get(id);
+    if (!parent) return undefined;
+    const updated = { ...parent, ...updates };
+    this.parents.set(id, updated);
+    return updated;
   }
 
   // Teacher methods
@@ -1131,6 +1215,12 @@ export class MemStorage implements IStorage {
   async getTeacherByEmail(email: string): Promise<Teacher | undefined> {
     return Array.from(this.teachers.values()).find(
       (teacher) => teacher.email === email,
+    );
+  }
+
+  async getTeacherByActivationToken(token: string): Promise<Teacher | undefined> {
+    return Array.from(this.teachers.values()).find(
+      (teacher) => teacher.activationToken === token,
     );
   }
 
@@ -1148,10 +1238,9 @@ export class MemStorage implements IStorage {
   async updateTeacher(id: string, updates: Partial<InsertTeacher>): Promise<Teacher | undefined> {
     const teacher = this.teachers.get(id);
     if (!teacher) return undefined;
-
-    const updatedTeacher = { ...teacher, ...updates };
-    this.teachers.set(id, updatedTeacher);
-    return updatedTeacher;
+    const updated = { ...teacher, ...updates };
+    this.teachers.set(id, updated);
+    return updated;
   }
 
   async deleteTeacher(id: string): Promise<boolean> {
@@ -1340,6 +1429,12 @@ export class MemStorage implements IStorage {
   async getAdminByEmail(email: string): Promise<Admin | undefined> {
     return Array.from(this.admins.values()).find(
       (admin) => admin.email === email
+    );
+  }
+
+  async getAdminByActivationToken(token: string): Promise<Admin | undefined> {
+    return Array.from(this.admins.values()).find(
+      (admin) => admin.activationToken === token
     );
   }
 

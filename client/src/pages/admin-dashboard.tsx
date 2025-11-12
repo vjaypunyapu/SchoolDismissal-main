@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useLocation } from "wouter";
-import { LogOut, BarChart3, History, Users, Clock, TrendingUp, Shield, Database, Activity, Megaphone, Plus, Trash2, Edit, Power, MapPin, Radio, Settings, Building } from "lucide-react";
+import { LogOut, BarChart3, History, Users, Clock, TrendingUp, Shield, Database, Activity, Megaphone, Plus, Trash2, Edit, Power, MapPin, Radio, Settings, Building, Menu } from "lucide-react";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -55,6 +56,8 @@ function AdminDashboard() {
   const [adminName, setAdminName] = useState("");
   const [adminId, setAdminId] = useState("");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [activeTab, setActiveTab] = useState("overview");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Check admin authentication on component mount
   useEffect(() => {
@@ -209,9 +212,84 @@ function AdminDashboard() {
         </div>
       </div>
 
-      <div className="container mx-auto px-6 py-8">
-        <Tabs defaultValue="overview" className="space-y-8">
-          <div className="bg-white dark:bg-gray-800 rounded-xl p-2 shadow-lg w-fit">
+      <div className="container mx-auto px-4 md:px-6 py-8">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-8">
+          {/* Mobile: Hamburger Menu Button */}
+          <div className="md:hidden">
+            <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+              <SheetTrigger asChild>
+                <Button variant="outline" size="lg" className="w-full flex items-center justify-between">
+                  <span className="flex items-center gap-2">
+                    <Menu className="h-5 w-5" />
+                    <span className="font-medium">Menu</span>
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    {activeTab === "overview" && "Overview"}
+                    {activeTab === "live" && "Live Monitor"}
+                    {activeTab === "history" && "Dismissal History"}
+                    {activeTab === "announcements" && "Announcements"}
+                    {activeTab === "pickup-zones" && "Pickup Zones"}
+                    {activeTab === "settings" && "Settings"}
+                  </span>
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="w-[280px] sm:w-[320px]">
+                <nav className="flex flex-col gap-2 mt-8">
+                  <Button
+                    variant={activeTab === "overview" ? "default" : "ghost"}
+                    className="justify-start gap-3 h-12"
+                    onClick={() => { setActiveTab("overview"); setMobileMenuOpen(false); }}
+                  >
+                    <BarChart3 className="h-5 w-5" />
+                    <span>Overview</span>
+                  </Button>
+                  <Button
+                    variant={activeTab === "live" ? "default" : "ghost"}
+                    className="justify-start gap-3 h-12"
+                    onClick={() => { setActiveTab("live"); setMobileMenuOpen(false); }}
+                  >
+                    <Radio className="h-5 w-5" />
+                    <span>Live Monitor</span>
+                  </Button>
+                  <Button
+                    variant={activeTab === "history" ? "default" : "ghost"}
+                    className="justify-start gap-3 h-12"
+                    onClick={() => { setActiveTab("history"); setMobileMenuOpen(false); }}
+                  >
+                    <History className="h-5 w-5" />
+                    <span>Dismissal History</span>
+                  </Button>
+                  <Button
+                    variant={activeTab === "announcements" ? "default" : "ghost"}
+                    className="justify-start gap-3 h-12"
+                    onClick={() => { setActiveTab("announcements"); setMobileMenuOpen(false); }}
+                  >
+                    <Megaphone className="h-5 w-5" />
+                    <span>Announcements</span>
+                  </Button>
+                  <Button
+                    variant={activeTab === "pickup-zones" ? "default" : "ghost"}
+                    className="justify-start gap-3 h-12"
+                    onClick={() => { setActiveTab("pickup-zones"); setMobileMenuOpen(false); }}
+                  >
+                    <MapPin className="h-5 w-5" />
+                    <span>Pickup Zones</span>
+                  </Button>
+                  <Button
+                    variant={activeTab === "settings" ? "default" : "ghost"}
+                    className="justify-start gap-3 h-12"
+                    onClick={() => { setActiveTab("settings"); setMobileMenuOpen(false); }}
+                  >
+                    <Settings className="h-5 w-5" />
+                    <span>Settings</span>
+                  </Button>
+                </nav>
+              </SheetContent>
+            </Sheet>
+          </div>
+
+          {/* Desktop: Traditional Tabs */}
+          <div className="hidden md:block bg-white dark:bg-gray-800 rounded-xl p-2 shadow-lg">
             <TabsList className="grid grid-cols-6 gap-2 bg-transparent">
               <TabsTrigger
                 value="overview"
@@ -1370,6 +1448,19 @@ function SchoolSettings({ adminId }: { adminId: string }) {
   // Directly compute from adminInfo instead of using state
   const isSuperAdmin = adminInfo?.isSuperAdmin || adminInfo?.isCountySuperAdmin || false;
 
+  // Fetch schools list (for county super admin)
+  const { data: customizationSchools } = useQuery({
+    queryKey: ['/api/schools'],
+    queryFn: async () => {
+      const response = await fetch('/api/schools', { credentials: 'include' });
+      if (!response.ok) {
+        throw new Error('Failed to fetch schools');
+      }
+      return response.json();
+    },
+    enabled: adminInfo?.isCountySuperAdmin,
+  });
+
   // Fetch school customization
   const { data: customization, isLoading: customizationLoading } = useQuery({
     queryKey: ['/api/school-customization'],
@@ -1450,6 +1541,32 @@ function SchoolSettings({ adminId }: { adminId: string }) {
             <Form {...customizationForm}>
               <form onSubmit={customizationForm.handleSubmit(handleCustomizationSubmit)} className="space-y-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {adminInfo?.isCountySuperAdmin && (
+                    <FormField
+                      control={customizationForm.control}
+                      name="schoolId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>School</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                              <SelectTrigger disabled={!isSuperAdmin}>
+                                <SelectValue placeholder="Select a school" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {customizationSchools?.filter((s: any) => s.isActive).map((school: any) => (
+                                <SelectItem key={school.id} value={school.id}>
+                                  {school.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
                   <FormField
                     control={customizationForm.control}
                     name="schoolName"
@@ -1607,18 +1724,28 @@ function AdminManagement() {
     }
   });
 
-  // Fetch schools list (for county super admin)
+  // Fetch schools list
   const { data: schools } = useQuery({
-    queryKey: ['/api/schools'],
+    queryKey: ['/api/schools', adminInfo?.schoolId],
     queryFn: async () => {
       const response = await fetch('/api/schools', { credentials: 'include' });
       if (!response.ok) {
-        if (response.status === 403) return null; // Not county super admin
+        if (response.status === 403) {
+          // School admin - return their own school if available
+          if (adminInfo?.schoolId) {
+            const schoolResponse = await fetch(`/api/schools/${adminInfo.schoolId}`, { credentials: 'include' });
+            if (schoolResponse.ok) {
+              const school = await schoolResponse.json();
+              return [school];
+            }
+          }
+          return [];
+        }
         throw new Error('Failed to fetch schools');
       }
       return response.json();
     },
-    enabled: adminInfo?.isCountySuperAdmin,
+    enabled: !!adminInfo,
   });
 
   const { data: admins, isLoading } = useQuery({
@@ -1656,9 +1783,10 @@ function AdminManagement() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admins'] });
+      queryClient.refetchQueries({ queryKey: ['/api/admins'], type: 'active' });
       toast({
         title: "Success",
-        description: "Admin created successfully",
+        description: "Admin created successfully. Activation email sent.",
       });
       setCreateDialogOpen(false);
       createAdminForm.reset();
@@ -1890,6 +2018,7 @@ function AdminManagement() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
+                <TableHead>School</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -1900,6 +2029,15 @@ function AdminManagement() {
                 <TableRow key={admin.id}>
                   <TableCell className="font-medium">{admin.name}</TableCell>
                   <TableCell>{admin.email}</TableCell>
+                  <TableCell>
+                    {admin.isCountySuperAdmin ? (
+                      <Badge variant="outline">County-wide</Badge>
+                    ) : admin.schoolId ? (
+                      schools?.find((s: any) => s.id === admin.schoolId)?.name || 'Unknown School'
+                    ) : (
+                      <span className="text-gray-400">N/A</span>
+                    )}
+                  </TableCell>
                   <TableCell>{admin.role}</TableCell>
                   <TableCell>
                     <Badge variant={admin.isSuperAdmin ? "default" : "secondary"}>
@@ -1955,18 +2093,28 @@ function TeacherManagement() {
     }
   });
 
-  // Fetch schools list (for county super admin)
+  // Fetch schools list
   const { data: schools } = useQuery({
-    queryKey: ['/api/schools'],
+    queryKey: ['/api/schools', adminInfo?.schoolId],
     queryFn: async () => {
       const response = await fetch('/api/schools', { credentials: 'include' });
       if (!response.ok) {
-        if (response.status === 403) return null; // Not county super admin
+        if (response.status === 403) {
+          // School admin - return their own school if available
+          if (adminInfo?.schoolId) {
+            const schoolResponse = await fetch(`/api/schools/${adminInfo.schoolId}`, { credentials: 'include' });
+            if (schoolResponse.ok) {
+              const school = await schoolResponse.json();
+              return [school];
+            }
+          }
+          return [];
+        }
         throw new Error('Failed to fetch schools');
       }
       return response.json();
     },
-    enabled: adminInfo?.isCountySuperAdmin,
+    enabled: !!adminInfo,
   });
 
   const { data: teachers, isLoading } = useQuery({
@@ -2002,9 +2150,10 @@ function TeacherManagement() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/teachers'] });
+      queryClient.refetchQueries({ queryKey: ['/api/teachers'], type: 'active' });
       toast({
         title: "Success",
-        description: "Teacher created successfully",
+        description: "Teacher created successfully. Activation email sent.",
       });
       setCreateDialogOpen(false);
       createTeacherForm.reset();
@@ -2206,6 +2355,7 @@ function TeacherManagement() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
+                <TableHead>School</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Created</TableHead>
                 <TableHead>Actions</TableHead>
@@ -2216,6 +2366,13 @@ function TeacherManagement() {
                 <TableRow key={teacher.id}>
                   <TableCell className="font-medium">{teacher.name}</TableCell>
                   <TableCell>{teacher.email}</TableCell>
+                  <TableCell>
+                    {teacher.schoolId ? (
+                      schools?.find((s: any) => s.id === teacher.schoolId)?.name || 'Unknown School'
+                    ) : (
+                      <span className="text-gray-400">N/A</span>
+                    )}
+                  </TableCell>
                   <TableCell>
                     <Badge variant="secondary">Teacher</Badge>
                   </TableCell>

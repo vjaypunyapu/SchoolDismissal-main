@@ -48,6 +48,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   };
 
+  // Test email endpoint
+  app.post("/api/test-email", async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email) {
+        return res.status(400).json({ error: "Email address required" });
+      }
+
+      console.log(`[test-email] Attempting to send test email to ${email}`);
+
+      const result = await sendActivationEmail(email, "Test User", "test-token-123", 'teacher');
+
+      console.log(`[test-email] Email send result: ${result}`);
+
+      res.json({
+        success: result,
+        message: result ? "Email sent successfully" : "Email failed to send",
+        recipient: email,
+        resendConfigured: !!config.resendApiKey,
+        emailFrom: config.emailFrom
+      });
+    } catch (error) {
+      console.error('[test-email] Error:', error);
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
   app.get("/api/health", (_req, res) => {
     res.json({
       status: "ok",
@@ -176,23 +203,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(409).json({ error: "An account with this email already exists" });
       }
 
-      // Hash password and create parent with activated account
+      // Hash password and generate activation token
       const passwordHash = await hashPassword(password);
+      const activationToken = generateActivationToken();
 
       const parent = await storage.createParent({
         name,
         email: email.toLowerCase(),
         phone,
         passwordHash,
-        isActive: true, // Auto-activate for self-registration
-        activatedAt: new Date()
+        activationToken,
+        isActive: false, // Require activation
       });
+
+      // Send activation email
+      const activationUrl = `${config.appUrl}/activate/parent/${activationToken}`;
+      console.log(`[parent registration] Activation URL for ${parent.email}: ${activationUrl}`);
+
+      console.log(`[parent registration] Attempting to send activation email to ${parent.email}...`);
+      sendActivationEmail(parent.email, parent.name, activationToken, 'parent')
+        .then(success => {
+          if (success) {
+            console.log(`[parent registration] ✓ Activation email sent successfully to ${parent.email}`);
+          } else {
+            console.error(`[parent registration] ✗ Failed to send activation email to ${parent.email}`);
+          }
+        })
+        .catch(error => {
+          console.error('[parent registration] Error sending activation email:', error);
+        });
 
       res.json({
         id: parent.id,
         name: parent.name,
         email: parent.email,
-        phone: parent.phone
+        phone: parent.phone,
+        message: "Registration successful! Please check your email to activate your account."
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -315,15 +361,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Teacher routes
-  app.post("/api/teachers", async (req, res) => {
-    try {
-      const teacherData = insertTeacherSchema.parse(req.body);
-      const teacher = await storage.createTeacher(teacherData);
-      res.json(teacher);
-    } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
-    }
-  });
 
   app.get("/api/teachers/:email", async (req, res) => {
     try {
@@ -1725,8 +1762,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         email: currentAdmin.email,
         sessionSchoolId: currentAdmin.schoolId,
         dbSchoolId: freshAdmin.schoolId,
+        dbSchoolIdType: typeof freshAdmin.schoolId,
+        dbSchoolIdLength: freshAdmin.schoolId?.length || 0,
         isStale: currentAdmin.schoolId !== freshAdmin.schoolId
       });
+
+      console.log('[POST /api/teachers] Full freshAdmin:', JSON.stringify(freshAdmin, null, 2));
 
       // Use fresh admin data for school assignment
       const adminToUse = freshAdmin;
@@ -1743,6 +1784,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Determine the school assignment
+      console.log(`[teacher creation DEBUG] Admin info:`, {
+        id: adminToUse.id,
+        email: adminToUse.email,
+        schoolId: adminToUse.schoolId,
+        isSuperAdmin: adminToUse.isSuperAdmin,
+        isCountySuperAdmin: adminToUse.isCountySuperAdmin
+      });
+
       let assignedSchoolId: string;
 
       if (adminToUse.isCountySuperAdmin) {
@@ -1751,21 +1800,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(400).json({ error: "School ID is required" });
         }
         assignedSchoolId = schoolId;
+        console.log(`[teacher creation DEBUG] County admin - using provided schoolId: ${assignedSchoolId}`);
       } else if (adminToUse.isSuperAdmin) {
         // School super admin can only create teachers for their school
         if (schoolId && schoolId !== adminToUse.schoolId) {
           return res.status(403).json({ error: "Can only create teachers for your school" });
         }
-        assignedSchoolId = adminToUse.schoolId!;
+
+        // Ensure schoolId is not an empty string
+        if (!adminToUse.schoolId || adminToUse.schoolId.trim() === '') {
+          console.error(`[teacher creation ERROR] School admin ${adminToUse.email} has invalid schoolId:`, adminToUse.schoolId);
+          return res.status(500).json({ error: "Admin account has invalid school assignment. Please contact support." });
+        }
+
+        assignedSchoolId = adminToUse.schoolId;
+        console.log(`[teacher creation DEBUG] School admin - using admin's schoolId: ${assignedSchoolId}`);
       } else {
         return res.status(403).json({ error: "Super admin access required" });
       }
 
+      console.log(`[teacher creation DEBUG] Final assignedSchoolId: ${assignedSchoolId}`);
+
       // Verify school exists
       const school = await storage.getSchool(assignedSchoolId);
       if (!school) {
+        console.error(`[teacher creation DEBUG] School not found with ID: ${assignedSchoolId}`);
         return res.status(404).json({ error: "School not found" });
       }
+      console.log(`[teacher creation DEBUG] School verified: ${school.name} (${school.id})`);
 
       // Check if teacher already exists
       const existingTeacher = await storage.getTeacherByEmail(email.toLowerCase());
@@ -1776,6 +1838,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Generate activation token
       const activationToken = generateActivationToken();
 
+      console.log(`[teacher creation DEBUG] About to create teacher with:`, {
+        email: email.toLowerCase(),
+        name,
+        schoolId: assignedSchoolId,
+        isActive: false
+      });
+
       const newTeacher = await storage.createTeacher({
         email: email.toLowerCase(),
         name,
@@ -1784,13 +1853,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         isActive: false, // Account starts inactive until activated
       });
 
+      console.log(`[teacher creation DEBUG] Teacher created:`, {
+        id: newTeacher.id,
+        email: newTeacher.email,
+        name: newTeacher.name,
+        schoolId: newTeacher.schoolId
+      });
+
       // Send activation email
       const activationUrl = `${config.appUrl}/activate/teacher/${activationToken}`;
       console.log(`[teacher creation] Activation URL for ${newTeacher.email}: ${activationUrl}`);
 
-      sendActivationEmail(newTeacher.email, newTeacher.name, activationToken, 'teacher').catch(error => {
-        console.error('[teacher creation] Failed to send activation email:', error);
-      });
+      console.log(`[teacher creation] Attempting to send activation email to ${newTeacher.email}...`);
+      sendActivationEmail(newTeacher.email, newTeacher.name, activationToken, 'teacher')
+        .then(success => {
+          if (success) {
+            console.log(`[teacher creation] ✓ Activation email sent successfully to ${newTeacher.email}`);
+          } else {
+            console.error(`[teacher creation] ✗ Failed to send activation email to ${newTeacher.email}`);
+          }
+        })
+        .catch(error => {
+          console.error('[teacher creation] Error sending activation email:', error);
+        });
 
       res.status(201).json(newTeacher);
     } catch (error) {
@@ -2148,7 +2233,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         email: user.email,
         name: user.name,
         userType,
-        token
+        token,
+        hasPassword: !!user.passwordHash
       });
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
@@ -2162,16 +2248,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       if (!['admin', 'teacher', 'parent'].includes(userType)) {
         return res.status(400).json({ error: "Invalid user type" });
-      }
-
-      if (!password) {
-        return res.status(400).json({ error: "Password is required" });
-      }
-
-      // Validate password strength
-      const passwordValidation = validatePassword(password);
-      if (!passwordValidation.valid) {
-        return res.status(400).json({ error: passwordValidation.error });
       }
 
       // Find user by activation token
@@ -2192,14 +2268,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Account already activated" });
       }
 
-      // Hash password and activate account
-      const passwordHash = await hashPassword(password);
-      const updates = {
-        passwordHash,
+      // Check if user already has a password (parents who registered themselves)
+      const hasExistingPassword = !!user.passwordHash;
+
+      let updates: any = {
         isActive: true,
         activatedAt: new Date(),
         activationToken: null // Clear the token
       };
+
+      // Only require password if user doesn't have one
+      if (!hasExistingPassword) {
+        if (!password) {
+          return res.status(400).json({ error: "Password is required" });
+        }
+
+        // Validate password strength
+        const passwordValidation = validatePassword(password);
+        if (!passwordValidation.valid) {
+          return res.status(400).json({ error: passwordValidation.error });
+        }
+
+        // Hash password and add to updates
+        updates.passwordHash = await hashPassword(password);
+      }
 
       let updatedUser;
       if (userType === 'admin') {
@@ -2219,6 +2311,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
     }
   });
+
 
   // Password reset request
   app.post("/api/request-password-reset", async (req, res) => {

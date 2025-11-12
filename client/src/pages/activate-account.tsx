@@ -19,7 +19,7 @@ export default function ActivateAccount() {
   const [isActivating, setIsActivating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [userInfo, setUserInfo] = useState<{ email: string; name: string; userType: string } | null>(null);
+  const [userInfo, setUserInfo] = useState<{ email: string; name: string; userType: string; hasPassword: boolean } | null>(null);
 
   const { userType, token } = params || {};
 
@@ -53,25 +53,28 @@ export default function ActivateAccount() {
     e.preventDefault();
     setError(null);
 
-    // Validate passwords
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long');
-      return;
-    }
+    // Only validate password if user doesn't have one
+    if (!userInfo?.hasPassword) {
+      // Validate passwords
+      if (password.length < 8) {
+        setError('Password must be at least 8 characters long');
+        return;
+      }
 
-    if (!/[a-zA-Z]/.test(password)) {
-      setError('Password must contain at least one letter');
-      return;
-    }
+      if (!/[a-zA-Z]/.test(password)) {
+        setError('Password must contain at least one letter');
+        return;
+      }
 
-    if (!/\d/.test(password)) {
-      setError('Password must contain at least one number');
-      return;
-    }
+      if (!/\d/.test(password)) {
+        setError('Password must contain at least one number');
+        return;
+      }
 
-    if (password !== confirmPassword) {
-      setError('Passwords do not match');
-      return;
+      if (password !== confirmPassword) {
+        setError('Passwords do not match');
+        return;
+      }
     }
 
     setIsActivating(true);
@@ -80,7 +83,7 @@ export default function ActivateAccount() {
       const response = await fetch(`/api/activate/${userType}/${token}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify(userInfo?.hasPassword ? {} : { password }),
       });
 
       if (!response.ok) {
@@ -90,14 +93,14 @@ export default function ActivateAccount() {
 
       setSuccess(true);
 
-      // Redirect to login page after 3 seconds
+      // Redirect to appropriate login page after 3 seconds
       setTimeout(() => {
         if (userType === 'admin') {
           setLocation('/admin-login');
         } else if (userType === 'teacher') {
           setLocation('/teacher-login');
         } else {
-          setLocation('/parent-login');
+          setLocation('/'); // Parent login
         }
       }, 3000);
     } catch (err: any) {
@@ -180,7 +183,11 @@ export default function ActivateAccount() {
         <CardHeader>
           <CardTitle>Activate Your Account</CardTitle>
           <CardDescription>
-            Welcome, {userInfo?.name}! Set your password to activate your {userTypeLabel.toLowerCase()} account.
+            Welcome, {userInfo?.name}! 
+            {userInfo?.hasPassword 
+              ? ` Click below to activate your ${userTypeLabel.toLowerCase()} account.`
+              : ` Set your password to activate your ${userTypeLabel.toLowerCase()} account.`
+            }
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -196,64 +203,68 @@ export default function ActivateAccount() {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="password">Password *</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  required
-                  className="pr-10"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-                  onClick={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <Eye className="h-4 w-4 text-muted-foreground" />
-                  )}
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Must be at least 8 characters with letters and numbers
-              </p>
-            </div>
+            {!userInfo?.hasPassword && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Password *</Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      required
+                      className="pr-10"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                      onClick={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4 text-muted-foreground" />
+                      ) : (
+                        <Eye className="h-4 w-4 text-muted-foreground" />
+                      )}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Must be at least 8 characters with letters and numbers
+                  </p>
+                </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="confirm-password">Confirm Password *</Label>
-              <div className="relative">
-                <Input
-                  id="confirm-password"
-                  type={showConfirmPassword ? 'text' : 'password'}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Confirm your password"
-                  required
-                  className="pr-10"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                >
-                  {showConfirmPassword ? (
-                    <EyeOff className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <Eye className="h-4 w-4 text-muted-foreground" />
-                  )}
-                </Button>
-              </div>
-            </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirm-password">Confirm Password *</Label>
+                  <div className="relative">
+                    <Input
+                      id="confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Confirm your password"
+                      required
+                      className="pr-10"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="absolute right-0 top-0 h-full px-3 hover:bg-transparent"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="h-4 w-4 text-muted-foreground" />
+                      ) : (
+                        <Eye className="h-4 w-4 text-muted-foreground" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
 
             {error && (
               <Alert variant="destructive">

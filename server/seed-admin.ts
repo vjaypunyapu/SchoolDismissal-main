@@ -1,4 +1,5 @@
 import pg from "pg";
+import bcrypt from "bcryptjs";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -18,10 +19,14 @@ async function seedAdmin() {
     await client.connect();
     console.log("Connected successfully");
 
-    console.log("Creating initial County Super Admin...");
+    console.log("Creating/Activating County Super Admin...");
 
+    const password = "Admin123!";
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    // First try to insert, if exists update with password
     const result = await client.query(`
-      INSERT INTO admins (id, email, name, role, school_id, is_super_admin, is_county_super_admin, created_at)
+      INSERT INTO admins (id, email, name, role, school_id, is_super_admin, is_county_super_admin, password_hash, is_active, activated_at, created_at)
       VALUES (
         gen_random_uuid(),
         'admin@techjinc.com',
@@ -30,25 +35,30 @@ async function seedAdmin() {
         NULL,
         false,
         true,
+        $1,
+        true,
+        NOW(),
         NOW()
       )
-      ON CONFLICT (email) DO NOTHING
+      ON CONFLICT (email) DO UPDATE SET
+        password_hash = $1,
+        is_active = true,
+        activated_at = NOW()
       RETURNING *;
-    `);
+    `, [passwordHash]);
 
     if (result.rows.length > 0) {
-      console.log("✓ Admin created successfully:");
-      console.log("  Email:", result.rows[0].email);
-      console.log("  Name:", result.rows[0].name);
+      console.log("\n✓ Admin account ready!");
+      console.log("  Email: admin@techjinc.com");
+      console.log("  Password: Admin123!");
       console.log("  County Super Admin:", result.rows[0].is_county_super_admin);
-    } else {
-      console.log("✓ Admin already exists with email: admin@techjinc.com");
+      console.log("  Active:", result.rows[0].is_active);
     }
 
     await client.end();
     process.exit(0);
   } catch (error) {
-    console.error("Error creating admin:", error);
+    console.error("Error setting up admin:", error);
     await client.end().catch(() => {});
     process.exit(1);
   }
