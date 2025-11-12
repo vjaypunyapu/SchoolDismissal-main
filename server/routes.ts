@@ -1011,17 +1011,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/schools/:id", async (req, res) => {
     try {
-      const sessionId = await requireCountySuperAdminAuth(req, res);
-      if (!sessionId) return;
-
-      const { id } = req.params;
-      const school = await storage.getSchool(id);
-
-      if (!school) {
-        return res.status(404).json({ error: "School not found" });
+      // First try admin auth (any admin)
+      const sessionId = req.cookies.sessionId;
+      if (!sessionId) {
+        return res.status(401).json({ error: "Not authenticated" });
       }
 
-      res.json(school);
+      const session = await storage.getSession(sessionId);
+      if (!session || session.expiresAt < new Date()) {
+        return res.status(401).json({ error: "Session expired" });
+      }
+
+      const currentAdmin = await storage.getAdminByEmail(session.email);
+      if (!currentAdmin) {
+        return res.status(401).json({ error: "Admin not found" });
+      }
+
+      const { id } = req.params;
+
+      // County super admin can access any school
+      if (currentAdmin.isCountySuperAdmin) {
+        const school = await storage.getSchool(id);
+        if (!school) {
+          return res.status(404).json({ error: "School not found" });
+        }
+        return res.json(school);
+      }
+
+      // School admin can only access their own school
+      if (currentAdmin.schoolId === id) {
+        const school = await storage.getSchool(id);
+        if (!school) {
+          return res.status(404).json({ error: "School not found" });
+        }
+        return res.json(school);
+      }
+
+      // Not authorized to access this school
+      return res.status(403).json({ error: "Not authorized to access this school" });
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
     }

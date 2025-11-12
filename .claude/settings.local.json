@@ -125,7 +125,11 @@
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run jobs create fix-admin )",
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run jobs execute:*)",
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run jobs create test-get-admin )",
-      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run revisions describe:*)"
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run revisions describe:*)",
+      "Bash(else echo \".env file not found\")",
+      "Bash(fi)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud secrets create:*)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud alpha services api-keys create:*)"
     ],
     "deny": [],
     "ask": []

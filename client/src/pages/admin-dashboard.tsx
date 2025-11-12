@@ -1731,14 +1731,7 @@ function AdminManagement() {
       const response = await fetch('/api/schools', { credentials: 'include' });
       if (!response.ok) {
         if (response.status === 403) {
-          // School admin - return their own school if available
-          if (adminInfo?.schoolId) {
-            const schoolResponse = await fetch(`/api/schools/${adminInfo.schoolId}`, { credentials: 'include' });
-            if (schoolResponse.ok) {
-              const school = await schoolResponse.json();
-              return [school];
-            }
-          }
+          // School admin - just return empty array since we don't show school column
           return [];
         }
         throw new Error('Failed to fetch schools');
@@ -2018,7 +2011,7 @@ function AdminManagement() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
-                <TableHead>School</TableHead>
+                {adminInfo?.isCountySuperAdmin && <TableHead>School</TableHead>}
                 <TableHead>Role</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -2029,15 +2022,17 @@ function AdminManagement() {
                 <TableRow key={admin.id}>
                   <TableCell className="font-medium">{admin.name}</TableCell>
                   <TableCell>{admin.email}</TableCell>
-                  <TableCell>
-                    {admin.isCountySuperAdmin ? (
-                      <Badge variant="outline">County-wide</Badge>
-                    ) : admin.schoolId ? (
-                      schools?.find((s: any) => s.id === admin.schoolId)?.name || 'Unknown School'
-                    ) : (
-                      <span className="text-gray-400">N/A</span>
-                    )}
-                  </TableCell>
+                  {adminInfo?.isCountySuperAdmin && (
+                    <TableCell>
+                      {admin.isCountySuperAdmin ? (
+                        <Badge variant="outline">County-wide</Badge>
+                      ) : admin.schoolId ? (
+                        schools?.find((s: any) => s.id === admin.schoolId)?.name || 'Unknown School'
+                      ) : (
+                        <span className="text-gray-400">N/A</span>
+                      )}
+                    </TableCell>
+                  )}
                   <TableCell>{admin.role}</TableCell>
                   <TableCell>
                     <Badge variant={admin.isSuperAdmin ? "default" : "secondary"}>
@@ -2100,14 +2095,7 @@ function TeacherManagement() {
       const response = await fetch('/api/schools', { credentials: 'include' });
       if (!response.ok) {
         if (response.status === 403) {
-          // School admin - return their own school if available
-          if (adminInfo?.schoolId) {
-            const schoolResponse = await fetch(`/api/schools/${adminInfo.schoolId}`, { credentials: 'include' });
-            if (schoolResponse.ok) {
-              const school = await schoolResponse.json();
-              return [school];
-            }
-          }
+          // School admin - just return empty array since we don't show school column
           return [];
         }
         throw new Error('Failed to fetch schools');
@@ -2355,7 +2343,7 @@ function TeacherManagement() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
-                <TableHead>School</TableHead>
+                {adminInfo?.isCountySuperAdmin && <TableHead>School</TableHead>}
                 <TableHead>Role</TableHead>
                 <TableHead>Created</TableHead>
                 <TableHead>Actions</TableHead>
@@ -2366,13 +2354,15 @@ function TeacherManagement() {
                 <TableRow key={teacher.id}>
                   <TableCell className="font-medium">{teacher.name}</TableCell>
                   <TableCell>{teacher.email}</TableCell>
-                  <TableCell>
-                    {teacher.schoolId ? (
-                      schools?.find((s: any) => s.id === teacher.schoolId)?.name || 'Unknown School'
-                    ) : (
-                      <span className="text-gray-400">N/A</span>
-                    )}
-                  </TableCell>
+                  {adminInfo?.isCountySuperAdmin && (
+                    <TableCell>
+                      {teacher.schoolId ? (
+                        schools?.find((s: any) => s.id === teacher.schoolId)?.name || 'Unknown School'
+                      ) : (
+                        <span className="text-gray-400">N/A</span>
+                      )}
+                    </TableCell>
+                  )}
                   <TableCell>
                     <Badge variant="secondary">Teacher</Badge>
                   </TableCell>

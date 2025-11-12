@@ -1,12 +1,18 @@
 steps:
-- name: 'gcr.io/cloud-builders/docker'
-  args:
-  - 'build'
-  - '--build-arg'
-  - 'VITE_GOOGLE_MAPS_API_KEY=AIzaSyCmF7X7kWEpUXXL4_bytBEc2DuUWeYvygM'
-  - '-t'
-  - 'us-central1-docker.pkg.dev/school-dismissal-1762519982/school-dismissal-repo/school-dismissal:latest'
-  - '.'
+  # Build the Docker image with the Google Maps API key
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '--build-arg'
+      - 'VITE_GOOGLE_MAPS_API_KEY=AIzaSyA0NCi3ZY1iWiKqukeQJUB8k0mM0Rm3WQs'
+      - '-t'
+      - 'us-central1-docker.pkg.dev/school-dismissal-1762519982/school-dismissal-repo/school-dismissal:latest'
+      - '.'
+  # Push the image
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - 'us-central1-docker.pkg.dev/school-dismissal-1762519982/school-dismissal-repo/school-dismissal:latest'
 
 images:
-- 'us-central1-docker.pkg.dev/school-dismissal-1762519982/school-dismissal-repo/school-dismissal:latest'
+  - 'us-central1-docker.pkg.dev/school-dismissal-1762519982/school-dismissal-repo/school-dismissal:latest'
