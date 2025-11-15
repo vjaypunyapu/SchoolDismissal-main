@@ -1113,6 +1113,47 @@ export class PostgresStorage implements IStorage {
       .where(eq(schema.teachers.schoolId, schoolId));
   }
 
+  // Push subscription methods
+  async createPushSubscription(subscription: any): Promise<any> {
+    const [newSub] = await this.db
+      .insert(schema.pushSubscriptions)
+      .values(subscription)
+      .returning();
+    return newSub;
+  }
+
+  async getPushSubscriptionsByParent(parentId: string): Promise<any[]> {
+    return await this.db
+      .select()
+      .from(schema.pushSubscriptions)
+      .where(
+        and(
+          eq(schema.pushSubscriptions.parentId, parentId),
+          eq(schema.pushSubscriptions.isActive, true)
+        )
+      );
+  }
+
+  async updatePushSubscriptionLastUsed(id: string): Promise<void> {
+    await this.db
+      .update(schema.pushSubscriptions)
+      .set({ lastUsedAt: new Date() })
+      .where(eq(schema.pushSubscriptions.id, id));
+  }
+
+  async deactivatePushSubscription(id: string): Promise<void> {
+    await this.db
+      .update(schema.pushSubscriptions)
+      .set({ isActive: false })
+      .where(eq(schema.pushSubscriptions.id, id));
+  }
+
+  async deletePushSubscriptionByEndpoint(endpoint: string): Promise<void> {
+    await this.db
+      .delete(schema.pushSubscriptions)
+      .where(eq(schema.pushSubscriptions.endpoint, endpoint));
+  }
+
   private async ensureDefaultGeofence(): Promise<void> {
     const [existing] = await this.db
       .select({ id: schema.geofences.id })
@@ -1929,6 +1970,45 @@ export class MemStorage implements IStorage {
     return Array.from(this.teachers.values()).filter(
       (teacher) => teacher.schoolId === schoolId
     );
+  }
+
+  // Push subscription methods (MemStorage - not persistent)
+  private pushSubscriptions = new Map<string, any>();
+
+  async createPushSubscription(subscription: any): Promise<any> {
+    const id = Math.random().toString(36).substring(7);
+    const newSub = { ...subscription, id, createdAt: new Date(), lastUsedAt: new Date(), isActive: true };
+    this.pushSubscriptions.set(id, newSub);
+    return newSub;
+  }
+
+  async getPushSubscriptionsByParent(parentId: string): Promise<any[]> {
+    return Array.from(this.pushSubscriptions.values()).filter(
+      (sub) => sub.parentId === parentId && sub.isActive
+    );
+  }
+
+  async updatePushSubscriptionLastUsed(id: string): Promise<void> {
+    const sub = this.pushSubscriptions.get(id);
+    if (sub) {
+      sub.lastUsedAt = new Date();
+    }
+  }
+
+  async deactivatePushSubscription(id: string): Promise<void> {
+    const sub = this.pushSubscriptions.get(id);
+    if (sub) {
+      sub.isActive = false;
+    }
+  }
+
+  async deletePushSubscriptionByEndpoint(endpoint: string): Promise<void> {
+    for (const [id, sub] of this.pushSubscriptions.entries()) {
+      if (sub.endpoint === endpoint) {
+        this.pushSubscriptions.delete(id);
+        break;
+      }
+    }
   }
 }
 

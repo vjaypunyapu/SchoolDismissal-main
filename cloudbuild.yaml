@@ -1,13 +1,24 @@
 steps:
+  # Get the API key from Secret Manager
+  - name: 'gcr.io/cloud-builders/gcloud'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        gcloud secrets versions access latest --secret=VITE_GOOGLE_MAPS_API_KEY > /workspace/api_key.txt
+
   # Build the Docker image with the Google Maps API key
   - name: 'gcr.io/cloud-builders/docker'
+    entrypoint: 'bash'
     args:
-      - 'build'
-      - '--build-arg'
-      - 'VITE_GOOGLE_MAPS_API_KEY=AIzaSyA0NCi3ZY1iWiKqukeQJUB8k0mM0Rm3WQs'
-      - '-t'
-      - 'us-central1-docker.pkg.dev/school-dismissal-1762519982/school-dismissal-repo/school-dismissal:latest'
-      - '.'
+      - '-c'
+      - |
+        API_KEY=$$(cat /workspace/api_key.txt)
+        docker build \
+          --build-arg VITE_GOOGLE_MAPS_API_KEY="$$API_KEY" \
+          -t us-central1-docker.pkg.dev/school-dismissal-1762519982/school-dismissal-repo/school-dismissal:latest \
+          .
+
   # Push the image
   - name: 'gcr.io/cloud-builders/docker'
     args:

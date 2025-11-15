@@ -8,6 +8,7 @@ import { config } from "./config";
 import { generateSlug, generateUniqueSlug } from "./utils";
 import { sendAdminWelcomeEmail, sendTeacherWelcomeEmail, sendCheckInNotification, sendPickupReadyNotification, sendActivationEmail, sendPasswordResetEmail } from "./email";
 import { hashPassword, comparePassword, generateActivationToken, validatePassword } from "./auth-utils";
+import { sendCheckInConfirmation, sendDismissalNotification, sendGeofenceEntryNotification } from "./push-notifications";
 import {
   insertParentSchema,
   insertChildSchema,
@@ -397,7 +398,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           childId: child.id,
           childName: child.name,
           carNumber: child.carNumber,
-          parentId: child.parentId
+          parentId: child.parentId,
+          schoolId: child.schoolId
         }
       });
     } catch (error) {
@@ -804,6 +806,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
 
         console.log(`✅ broadcastToParent call completed for parent: ${child.parentId}`);
+
+        // ========== SEND PUSH NOTIFICATION ==========
+        try {
+          await sendDismissalNotification(child.parentId, child.name);
+          console.log(`[Push] Sent dismissal notification for ${child.name} to parent ${child.parentId}`);
+        } catch (error) {
+          console.error(`[Push] Error sending dismissal notification:`, error);
+          // Don't fail the dismissal if push notification fails
+        }
       } else {
         console.log(`❌ Child not found for dismissed event: ${dismissedEvent.childId}`);
       }
@@ -977,9 +988,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return sessionId;
   }
 
-  // School Management Routes (County Super Admin Only)
+  // School Management Routes
 
-  // Get all schools
+  // Public endpoint to get all active schools (for parent registration)
+  app.get("/api/schools/public", async (req, res) => {
+    try {
+      const schools = await storage.getAllSchools();
+      // Return only active schools with id and name for public consumption
+      const publicSchools = schools
+        .filter(school => school.isActive)
+        .map(school => ({
+          id: school.id,
+          name: school.name
+        }));
+      res.json(publicSchools);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get all schools (County Super Admin Only)
   app.get("/api/schools", async (req, res) => {
     try {
       const sessionId = await requireCountySuperAdminAuth(req, res);
@@ -2609,11 +2637,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
               geofenceId: geofenceEvent.geofenceId,
               eventType: geofenceEvent.eventType,
               timestamp: geofenceEvent.timestamp,
-              message: geofenceEvent.eventType === 'enter' 
-                ? "You've entered the school pickup zone" 
+              message: geofenceEvent.eventType === 'enter'
+                ? "You've entered the school pickup zone"
                 : "You've left the school pickup zone"
             }
           });
+
+          // ========== AUTOMATIC CHECK-IN ON ENTRY ==========
+          if (eventType === 'enter' && session.parentId) {
+            try {
+              // Get parent's children
+              const children = await storage.getChildrenByParent(session.parentId);
+
+              if (children && children.length > 0) {
+                // Check in all children automatically
+                const checkInPromises = children.map(async (child) => {
+                  // Check if already checked in today
+                  const existingCheckIns = await storage.getActiveCheckIns();
+                  const alreadyCheckedIn = existingCheckIns.some(
+                    checkIn => checkIn.childId === child.id && checkIn.status === 'checked_in'
+                  );
+
+                  if (!alreadyCheckedIn) {
+                    // Create check-in
+                    await storage.createCheckInEvent({
+                      childId: child.id,
+                      parentId: session.parentId,
+                      checkedInBy: 'parent',
+                      checkedInByName: session.personName || 'Parent'
+                    });
+
+                    console.log(`[Auto Check-in] Checked in ${child.name} for parent ${session.parentId}`);
+
+                    // Send confirmation notification
+                    await sendCheckInConfirmation(session.parentId, child.name);
+                  }
+                });
+
+                await Promise.all(checkInPromises);
+
+                // Send geofence entry notification
+                await sendGeofenceEntryNotification(session.parentId);
+              }
+            } catch (error) {
+              console.error('[Auto Check-in] Error during automatic check-in:', error);
+              // Don't fail the location update if auto check-in fails
+            }
+          }
         }
       }
       
@@ -2628,15 +2698,87 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const R = 6371000; // Earth's radius in meters
     const dLat = (lat2 - lat1) * (Math.PI / 180);
     const dLng = (lng2 - lng1) * (Math.PI / 180);
-    
-    const a = 
+
+    const a =
       Math.sin(dLat / 2) * Math.sin(dLat / 2) +
       Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
       Math.sin(dLng / 2) * Math.sin(dLng / 2);
-    
+
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     return R * c;
   }
+
+  // ============================================================================
+  // PUSH NOTIFICATION ROUTES
+  // ============================================================================
+
+  // Subscribe to push notifications
+  app.post("/api/push/subscribe", async (req, res) => {
+    try {
+      const sessionId = req.cookies.sessionId;
+      if (!sessionId) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+
+      const session = await storage.getSession(sessionId);
+      if (!session || session.expiresAt < new Date()) {
+        return res.status(401).json({ error: "Session expired" });
+      }
+
+      const parent = await storage.getParentByEmail(session.email);
+      if (!parent) {
+        return res.status(404).json({ error: "Parent not found" });
+      }
+
+      const { subscription, userAgent } = req.body;
+
+      // Check if subscription already exists
+      const existing = await storage.getPushSubscriptionsByParent(parent.id);
+      const alreadyExists = existing.some(sub => sub.endpoint === subscription.endpoint);
+
+      if (alreadyExists) {
+        return res.json({ success: true, message: "Already subscribed" });
+      }
+
+      await storage.createPushSubscription({
+        parentId: parent.id,
+        endpoint: subscription.endpoint,
+        p256dhKey: subscription.keys.p256dh,
+        authKey: subscription.keys.auth,
+        userAgent: userAgent || req.headers['user-agent']
+      });
+
+      console.log(`[Push] Parent ${parent.email} subscribed to push notifications`);
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("[Push] Error subscribing:", error);
+      res.status(500).json({ error: "Failed to subscribe to push notifications" });
+    }
+  });
+
+  // Unsubscribe from push notifications
+  app.post("/api/push/unsubscribe", async (req, res) => {
+    try {
+      const { endpoint } = req.body;
+
+      await storage.deletePushSubscriptionByEndpoint(endpoint);
+
+      console.log(`[Push] Unsubscribed endpoint: ${endpoint}`);
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("[Push] Error unsubscribing:", error);
+      res.status(500).json({ error: "Failed to unsubscribe from push notifications" });
+    }
+  });
+
+  // Get VAPID public key (for frontend)
+  app.get("/api/push/vapid-public-key", async (req, res) => {
+    res.json({
+      publicKey: process.env.VAPID_PUBLIC_KEY || 'BFFQyL-mwo39H819vBTFeLFq21y3SjJMb8SrQyKA3twyn9XZbSqw-vBh2WDS4z_sX63yd3O3ugjiuI6R-mJhJXE'
+    });
+  });
 
   return httpServer;
 }

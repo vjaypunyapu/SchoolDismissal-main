@@ -16,6 +16,8 @@ export function useGeofencing(sessionId?: string) {
   const [currentLocation, setCurrentLocation] = useState<Location | null>(null);
   const [isTracking, setIsTracking] = useState(false);
   const [geofenceEvents, setGeofenceEvents] = useState<GeofenceEventData[]>([]);
+  const [showCheckInPrompt, setShowCheckInPrompt] = useState(false);
+  const [checkInGeofence, setCheckInGeofence] = useState<GeofenceConfig | null>(null);
   
   // Fetch active geofences
   const geofencesQuery = useQuery({
@@ -78,7 +80,7 @@ export function useGeofencing(sessionId?: string) {
   const handleGeofenceEvent = useCallback((event: { type: 'enter' | 'exit'; geofenceId?: string }) => {
     const geofences = geofencesQuery.data as GeofenceConfig[] || [];
     const geofence = geofences.find((g: GeofenceConfig) => g.id === event.geofenceId);
-    
+
     if (geofence) {
       setGeofenceEvents(prev => [{
         type: event.type,
@@ -86,6 +88,15 @@ export function useGeofencing(sessionId?: string) {
         geofenceName: geofence.name,
         timestamp: new Date().toISOString()
       }, ...prev.slice(0, 9)]);
+
+      // Show check-in prompt when entering geofence (instead of auto check-in)
+      if (event.type === 'enter') {
+        setCheckInGeofence(geofence);
+        setShowCheckInPrompt(true);
+      } else if (event.type === 'exit') {
+        setShowCheckInPrompt(false);
+        setCheckInGeofence(null);
+      }
     }
   }, [geofencesQuery.data]);
 
@@ -156,25 +167,33 @@ export function useGeofencing(sessionId?: string) {
     };
   }, [isTracking]);
 
+  // Handler to dismiss check-in prompt
+  const dismissCheckInPrompt = useCallback(() => {
+    setShowCheckInPrompt(false);
+  }, []);
+
   return {
     // State
     currentLocation,
     isTracking,
     geofenceEvents,
     geofences: (geofencesQuery.data as GeofenceConfig[]) || [],
-    
+    showCheckInPrompt,
+    checkInGeofence,
+
     // Loading states
     isLoadingGeofences: geofencesQuery.isLoading,
     isTrackingLocation: trackLocationMutation.isPending,
-    
+
     // Connection status
     isWebSocketConnected: isConnected,
-    
+
     // Actions
     startTracking,
     stopTracking,
     getCurrentLocation,
-    
+    dismissCheckInPrompt,
+
     // Helpers
     isInsideGeofence: (geofenceId: string) => {
       if (!currentLocation || !geofencesQuery.data) return false;

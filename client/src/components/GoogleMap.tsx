@@ -98,7 +98,8 @@ export function GoogleMap({
     };
 
     initializeMap();
-  }, [center.lat, center.lng, zoom, onMapReady]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [center.lat, center.lng, zoom]); // Removed onMapReady from dependencies to prevent re-initialization
 
   // Update geofences when they change
   useEffect(() => {

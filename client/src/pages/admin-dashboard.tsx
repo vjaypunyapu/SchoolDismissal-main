@@ -1676,6 +1676,24 @@ function SchoolSettings({ adminId }: { adminId: string }) {
                   />
                   <FormField
                     control={customizationForm.control}
+                    name="dismissalTime"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Dismissal Time</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type="time"
+                            disabled={!isSuperAdmin}
+                            placeholder="15:00"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={customizationForm.control}
                     name="address"
                     render={({ field }) => (
                       <FormItem className="md:col-span-2">

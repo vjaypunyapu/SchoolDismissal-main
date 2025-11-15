@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useForm } from "react-hook-form";
@@ -24,10 +25,13 @@ import {
 import { CarIcon, UserIcon, LogOutIcon, ShieldCheckIcon, TrashIcon, CheckCircle, Clock, AlertCircle, Users, Plus, Home, Bell, BellOff, Edit2, Image, QrCode } from "lucide-react";
 import type { Parent, Child, AuthorizedPickupPerson } from "@shared/schema";
 import { AnnouncementsList } from "@/components/AnnouncementsList";
+import { PushNotificationPrompt } from "@/components/PushNotificationPrompt";
+import { CheckInPrompt } from "@/components/CheckInPrompt";
 
 const childSchema = z.object({
   name: z.string().min(1, "Child name is required"),
   carNumber: z.string().min(1, "Car number is required"),
+  schoolId: z.string().min(1, "School is required"),
 });
 
 const childUpdateSchema = z.object({
@@ -82,7 +86,10 @@ export default function ParentDashboard() {
     geofences,
     startTracking,
     stopTracking,
-    isInsideGeofence
+    isInsideGeofence,
+    showCheckInPrompt,
+    checkInGeofence,
+    dismissCheckInPrompt
   } = useGeofencing(sessionId || undefined);
 
   useEffect(() => {
@@ -191,6 +198,11 @@ export default function ParentDashboard() {
   const childrenQuery = useQuery<Array<Child & { status: string; checkInEvent: any; queuePosition: number | null }>>({
     queryKey: ["/api/children/parent", params?.parentId, "with-status"],
     enabled: !!params?.parentId,
+  });
+
+  // Fetch schools for selection
+  const schoolsQuery = useQuery<Array<{ id: string; name: string }>>({
+    queryKey: ["/api/schools/public"],
   });
 
   useEffect(() => {
@@ -369,6 +381,7 @@ export default function ParentDashboard() {
         title: "Bulk Check-in Successful!",
         description: response.message,
       });
+      dismissCheckInPrompt();
     },
     onError: (error) => {
       toast({
@@ -379,27 +392,16 @@ export default function ParentDashboard() {
     },
   });
 
-  // Listen for geofence entry events and automatically check in all children
-  useEffect(() => {
-    if (geofenceEvents.length > 0) {
-      const latestEvent = geofenceEvents[0];
-      
-      // Only process "enter" events
-      if (latestEvent.type === 'enter' && childrenQuery.data && sessionId) {
-        const uncheckedChildren = childrenQuery.data.filter(child => child.status === "not_checked_in");
-        
-        if (uncheckedChildren.length > 0) {
-          const childIds = uncheckedChildren.map(c => c.id);
-          bulkCheckInMutation.mutate(childIds);
-          
-          toast({
-            title: "Auto Check-in!",
-            description: `You've entered the school zone. Automatically checking in ${uncheckedChildren.length} child${uncheckedChildren.length > 1 ? 'ren' : ''}.`,
-          });
-        }
-      }
+  // Handler for check-in button in prompt
+  const handleCheckIn = async () => {
+    if (!childrenQuery.data) return;
+
+    const uncheckedChildren = childrenQuery.data.filter(child => child.status === "not_checked_in");
+    if (uncheckedChildren.length > 0) {
+      const childIds = uncheckedChildren.map(c => c.id);
+      bulkCheckInMutation.mutate(childIds);
     }
-  }, [geofenceEvents, childrenQuery.data, sessionId, toast, bulkCheckInMutation]);
+  };
 
   const addAuthorizedPickupMutation = useMutation({
     mutationFn: async (data: AuthorizedPickupForm) => {
@@ -676,6 +678,30 @@ export default function ParentDashboard() {
                             data-testid="input-car-number"
                           />
                         </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="schoolId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>School</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger data-testid="select-school">
+                              <SelectValue placeholder="Select a school" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {schoolsQuery.data?.map((school) => (
+                              <SelectItem key={school.id} value={school.id}>
+                                {school.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                         <FormMessage />
                       </FormItem>
                     )}
@@ -1183,6 +1209,18 @@ export default function ParentDashboard() {
           </p>
         </div>
       </div>
+
+      {/* Check-In Prompt - Shows when parent enters school geofence */}
+      {showCheckInPrompt && checkInGeofence && (
+        <CheckInPrompt
+          geofenceName={checkInGeofence.name}
+          onCheckIn={handleCheckIn}
+          onDismiss={dismissCheckInPrompt}
+        />
+      )}
+
+      {/* Push Notification Prompt */}
+      <PushNotificationPrompt />
     </div>
   );
 }

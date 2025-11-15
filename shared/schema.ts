@@ -26,6 +26,7 @@ export const children = pgTable("children", {
   name: text("name").notNull(),
   carNumber: text("car_number").notNull(),
   parentId: varchar("parent_id").notNull(),
+  schoolId: varchar("school_id").notNull(), // children must belong to a school
   photoUrl: text("photo_url"), // Photo for verification
   specialInstructions: text("special_instructions"), // Custody, medical, etc.
   grade: text("grade"), // Grade level
@@ -87,6 +88,7 @@ export const schools = pgTable("schools", {
   zipCode: text("zip_code"),
   phoneNumber: text("phone_number"),
   email: text("email"),
+  dismissalTime: text("dismissal_time"), // School dismissal time in HH:MM format (e.g., "15:00" for 3:00 PM)
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -343,6 +345,7 @@ export const insertChildSchema = createInsertSchema(children).pick({
   name: true,
   carNumber: true,
   parentId: true,
+  schoolId: true,
   photoUrl: true,
   specialInstructions: true,
   grade: true,
@@ -590,3 +593,27 @@ export type SystemSetting = typeof systemSettings.$inferSelect;
 
 export type SchoolCustomization = typeof schoolCustomizations.$inferSelect;
 export type InsertSchoolCustomization = typeof schoolCustomizations.$inferInsert;
+
+// Push subscriptions table for web push notifications
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  parentId: varchar("parent_id").notNull(),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dhKey: text("p256dh_key").notNull(),
+  authKey: text("auth_key").notNull(),
+  userAgent: text("user_agent"), // For identifying device
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  lastUsedAt: timestamp("last_used_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const insertPushSubscriptionSchema = createInsertSchema(pushSubscriptions).pick({
+  parentId: true,
+  endpoint: true,
+  p256dhKey: true,
+  authKey: true,
+  userAgent: true,
+});
+
+export type PushSubscription = typeof pushSubscriptions.$inferSelect;
+export type InsertPushSubscription = z.infer<typeof insertPushSubscriptionSchema>;
