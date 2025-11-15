@@ -25,7 +25,17 @@
       "Bash(gcloud run services update-traffic:*)",
       "Bash(gcloud run revisions describe:*)",
       "Bash(gcloud run deploy:*)",
-      "Bash(gcloud builds submit:*)"
+      "Bash(gcloud builds submit:*)",
+      "Bash(gcloud run jobs list:*)",
+      "Bash(gcloud beta run domain-mappings create:*)",
+      "Bash(gcloud components install:*)",
+      "Bash(gcloud domains:*)",
+      "Bash(gcloud auth application-default login --no-launch-browser)",
+      "Bash(gcloud beta run domain-mappings describe:*)",
+      "Bash(gcloud beta run domain-mappings list:*)",
+      "Bash(dig:*)",
+      "Bash(gcloud secrets versions add:*)",
+      "Bash(curl:*)"
     ],
     "deny": [],
     "ask": []

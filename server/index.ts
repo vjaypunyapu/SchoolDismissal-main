@@ -3,12 +3,14 @@ import cookieParser from "cookie-parser";
 import { registerRoutes } from "./routes";
 import { log, serveStatic } from "./static";
 import { config } from "./config";
+import { subdomainMiddleware } from "./middleware/subdomain";
 
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.set("trust proxy", 1);
 app.use(cookieParser(config.sessionSecret));
+app.use(subdomainMiddleware);
 
 app.use((req, res, next) => {
   const start = Date.now();

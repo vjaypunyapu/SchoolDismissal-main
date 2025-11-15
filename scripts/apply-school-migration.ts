@@ -15,7 +15,7 @@ async function applyMigration() {
     await client.connect();
     console.log("Connected to database");
 
-    const sql = fs.readFileSync(path.join(__dirname, "../migrations/0003_add_school_id_to_children.sql"), "utf8");
+    const sql = fs.readFileSync(path.join(__dirname, "../migrations/0002_add_school_slug.sql"), "utf8");
 
     await client.query(sql);
     console.log("✓ Migration applied successfully");

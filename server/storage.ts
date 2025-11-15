@@ -33,7 +33,8 @@ import { randomUUID } from "crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, or, isNull, gt } from "drizzle-orm";
+import { generateSlug, ensureUniqueSlug } from "./utils/slug";
 
 const { Pool } = pg;
 import { config } from "./config";
@@ -862,7 +863,10 @@ export class PostgresStorage implements IStorage {
       .where(
         and(
           eq(schema.announcements.isActive, true),
-          eq(schema.announcements.isActive, true)
+          or(
+            isNull(schema.announcements.expiresAt),
+            gt(schema.announcements.expiresAt, now)
+          )
         )
       )
       .orderBy(desc(schema.announcements.createdAt));
@@ -1060,10 +1064,25 @@ export class PostgresStorage implements IStorage {
   }
 
   async createSchool(insertSchool: InsertSchool): Promise<School> {
+    // Generate slug from name if not provided
+    let slug = insertSchool.slug;
+    if (!slug) {
+      const baseSlug = generateSlug(insertSchool.name);
+
+      // Get existing slugs to ensure uniqueness
+      const existingSchools = await this.db
+        .select({ slug: schema.schools.slug })
+        .from(schema.schools);
+      const existingSlugs = existingSchools.map(s => s.slug);
+
+      slug = ensureUniqueSlug(baseSlug, existingSlugs);
+    }
+
     const [school] = await this.db
       .insert(schema.schools)
       .values({
         ...insertSchool,
+        slug,
         createdAt: new Date(),
         updatedAt: new Date(),
       })

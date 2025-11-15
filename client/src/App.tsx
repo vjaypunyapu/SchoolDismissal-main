@@ -3,6 +3,7 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useSubdomainContext } from "@/hooks/useSubdomainContext";
 import Home from "@/pages/home";
 import ParentLogin from "@/pages/parent-login";
 import ParentDashboard from "@/pages/parent-dashboard";
@@ -20,39 +21,77 @@ import PrivacyPolicy from "@/pages/privacy-policy";
 import DataRights from "@/pages/data-rights";
 import NotFound from "@/pages/not-found";
 
+/**
+ * Router component with subdomain-aware routing
+ *
+ * Architecture:
+ * - dismissify.com (main) → Landing page
+ * - app.dismissify.com (admin) → County admin portal
+ * - school-slug.dismissify.com (school) → School-specific parent/teacher access
+ */
 function Router() {
+  const { context } = useSubdomainContext();
+
+  // Main domain: dismissify.com
+  if (context === "main") {
+    return (
+      <Switch>
+        <Route path="/" component={Home} />
+        <Route path="/privacy-policy" component={PrivacyPolicy} />
+        <Route path="/data-rights" component={DataRights} />
+        <Route component={NotFound} />
+      </Switch>
+    );
+  }
+
+  // Admin portal: app.dismissify.com or admin.dismissify.com
+  if (context === "admin") {
+    return (
+      <Switch>
+        <Route path="/" component={AdminLogin} />
+        <Route path="/admin-dashboard" component={AdminDashboard} />
+        <Route path="/admin/:adminId" component={AdminDashboard} />
+
+        {/* Account activation and password reset for admins */}
+        <Route path="/activate/:userType/:token" component={ActivateAccount} />
+        <Route path="/request-password-reset" component={RequestPasswordReset} />
+        <Route path="/reset-password/:userType/:token" component={ResetPassword} />
+
+        <Route path="/privacy-policy" component={PrivacyPolicy} />
+        <Route path="/data-rights" component={DataRights} />
+        <Route component={NotFound} />
+      </Switch>
+    );
+  }
+
+  // School subdomain: school-slug.dismissify.com
+  // This is for parents, teachers, and school admins
   return (
     <Switch>
+      {/* Parent routes */}
       <Route path="/" component={ParentLogin} />
-      <Route path="/home" component={Home} />
       <Route path="/parent/:parentId" component={ParentDashboard} />
+      <Route path="/parent-register" component={ParentRegister} />
+
+      {/* Teacher routes */}
       <Route path="/teacher-login" component={TeacherLogin} />
       <Route path="/teacher/:teacherId" component={TeacherDashboard} />
+
+      {/* Authorized pickup routes */}
       <Route path="/authorized-pickup" component={AuthorizedPickupPage} />
+      <Route path="/authorized-pickup-register" component={AuthorizedPickupRegister} />
+
+      {/* School admin routes */}
       <Route path="/admin-login" component={AdminLogin} />
-      <Route path="/admin-dashboard" component={AdminDashboard} />
       <Route path="/admin/:adminId" component={AdminDashboard} />
 
-      {/* Account activation and password reset routes */}
+      {/* Account activation and password reset */}
       <Route path="/activate/:userType/:token" component={ActivateAccount} />
       <Route path="/request-password-reset" component={RequestPasswordReset} />
       <Route path="/reset-password/:userType/:token" component={ResetPassword} />
 
-      {/* Registration routes */}
-      <Route path="/parent-register" component={ParentRegister} />
-      <Route path="/authorized-pickup-register" component={AuthorizedPickupRegister} />
-
-      {/* School-specific routes */}
-      <Route path="/school/:slug" component={ParentLogin} />
-      <Route path="/school/:slug/teacher-login" component={TeacherLogin} />
-      <Route path="/school/:slug/admin-login" component={AdminLogin} />
-      <Route path="/school/:slug/parent/:parentId" component={ParentDashboard} />
-      <Route path="/school/:slug/teacher/:teacherId" component={TeacherDashboard} />
-      <Route path="/school/:slug/admin/:adminId" component={AdminDashboard} />
-
       <Route path="/privacy-policy" component={PrivacyPolicy} />
       <Route path="/data-rights" component={DataRights} />
-      {/* Fallback to 404 */}
       <Route component={NotFound} />
     </Switch>
   );
