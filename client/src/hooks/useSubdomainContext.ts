@@ -25,8 +25,9 @@ export function useSubdomainContext(): SubdomainInfo {
     }
 
     // Cloud Run: *.run.app
+    // Treat as school context to allow access to all routes during testing
     if (host.includes(".run.app")) {
-      return { context: "main", schoolSlug: null };
+      return { context: "school", schoolSlug: "test-school" };
     }
 
     // Production with subdomain

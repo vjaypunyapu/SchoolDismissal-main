@@ -35,7 +35,17 @@
       "Bash(gcloud beta run domain-mappings list:*)",
       "Bash(dig:*)",
       "Bash(gcloud secrets versions add:*)",
-      "Bash(curl:*)"
+      "Bash(curl:*)",
+      "Bash(npm run build:*)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run services describe school-dismissal --region us-central1 --format=\"value(status.url,status.latestReadyRevisionName,status.traffic[0].revisionName)\")",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run revisions list --service=school-dismissal --region=us-central1 --format=\"table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)\" --limit=5)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run services describe school-dismissal --region us-central1 --format=\"value(status.traffic[0].revisionName,status.traffic[0].percent)\")",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run services update-traffic:*)",
+      "Bash(gcloud run revisions list:*)",
+      "Bash(gcloud run jobs create:*)",
+      "Bash(gcloud run jobs execute:*)",
+      "Bash(gcloud run jobs delete:*)",
+      "Bash(gcloud sql instances describe:*)"
     ],
     "deny": [],
     "ask": []

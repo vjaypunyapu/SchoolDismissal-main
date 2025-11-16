@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useLocation } from "wouter";
-import { LogOut, BarChart3, History, Users, Clock, TrendingUp, Shield, Database, Activity, Megaphone, Plus, Trash2, Edit, Power, MapPin, Radio, Settings, Building, Menu } from "lucide-react";
+import { LogOut, BarChart3, History, Users, Clock, TrendingUp, Shield, Database, Activity, Megaphone, Plus, Trash2, Edit, Power, MapPin, Radio, Settings, Building, Menu, Building2 } from "lucide-react";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -22,6 +22,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
 import { MapLocationPicker } from "@/components/MapLocationPicker";
+import CountyManagement from "@/components/CountyManagement";
 
 interface DismissalEvent {
   id: string;
@@ -230,6 +231,7 @@ function AdminDashboard() {
                     {activeTab === "announcements" && "Announcements"}
                     {activeTab === "pickup-zones" && "Pickup Zones"}
                     {activeTab === "settings" && "Settings"}
+                    {activeTab === "counties" && "Counties"}
                   </span>
                 </Button>
               </SheetTrigger>
@@ -283,6 +285,14 @@ function AdminDashboard() {
                     <Settings className="h-5 w-5" />
                     <span>Settings</span>
                   </Button>
+                  <Button
+                    variant={activeTab === "counties" ? "default" : "ghost"}
+                    className="justify-start gap-3 h-12"
+                    onClick={() => { setActiveTab("counties"); setMobileMenuOpen(false); }}
+                  >
+                    <Building2 className="h-5 w-5" />
+                    <span>Counties</span>
+                  </Button>
                 </nav>
               </SheetContent>
             </Sheet>
@@ -290,7 +300,7 @@ function AdminDashboard() {
 
           {/* Desktop: Traditional Tabs */}
           <div className="hidden md:block bg-white dark:bg-gray-800 rounded-xl p-2 shadow-lg">
-            <TabsList className="grid grid-cols-6 gap-2 bg-transparent">
+            <TabsList className="grid grid-cols-7 gap-2 bg-transparent">
               <TabsTrigger
                 value="overview"
                 data-testid="tab-overview"
@@ -338,6 +348,14 @@ function AdminDashboard() {
               >
                 <Settings className="h-4 w-4 mr-2" />
                 Settings
+              </TabsTrigger>
+              <TabsTrigger
+                value="counties"
+                data-testid="tab-counties"
+                className="px-6 py-3 font-medium data-[state=active]:bg-gradient-primary data-[state=active]:text-white"
+              >
+                <Building2 className="h-4 w-4 mr-2" />
+                Counties
               </TabsTrigger>
             </TabsList>
           </div>
@@ -748,6 +766,10 @@ function AdminDashboard() {
           <TabsContent value="settings" className="space-y-6">
             <SchoolManagement />
             <SchoolSettings adminId={adminId} />
+          </TabsContent>
+
+          <TabsContent value="counties" className="space-y-6">
+            <CountyManagement />
           </TabsContent>
         </Tabs>
       </div>
