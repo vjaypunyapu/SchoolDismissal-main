@@ -120,6 +120,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { email, password, name } = loginSchema.parse(req.body);
 
+      // Security check: prevent teachers and admins from logging in as parents
+      const teacher = await storage.getTeacherByEmail(email.toLowerCase());
+      if (teacher) {
+        return res.status(403).json({ error: "This email is registered as a teacher. Please use the teacher portal." });
+      }
+
+      const admin = await storage.getAdminByEmail(email.toLowerCase());
+      if (admin) {
+        return res.status(403).json({ error: "This email is registered as an admin. Please use the admin portal." });
+      }
+
       // Get parent (case-insensitive email)
       let parent = await storage.getParentByEmail(email.toLowerCase());
 

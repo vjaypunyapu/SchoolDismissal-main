@@ -2531,6 +2531,7 @@ function SchoolManagement() {
     zipCode: z.string().optional(),
     phoneNumber: z.string().optional(),
     email: z.union([z.string().email("Invalid email format"), z.literal('')]).optional(),
+    dismissalTime: z.string().optional(),
   });
 
   const form = useForm<z.infer<typeof schoolFormSchema>>({
@@ -2543,6 +2544,7 @@ function SchoolManagement() {
       zipCode: "",
       phoneNumber: "",
       email: "",
+      dismissalTime: "",
     },
   });
 
@@ -2648,6 +2650,7 @@ function SchoolManagement() {
       zipCode: school.zipCode || "",
       phoneNumber: school.phoneNumber || "",
       email: school.email || "",
+      dismissalTime: school.dismissalTime || "",
     });
     setDialogOpen(true);
   };
@@ -2785,6 +2788,19 @@ function SchoolManagement() {
                         <FormLabel>Email</FormLabel>
                         <FormControl>
                           <Input {...field} type="email" placeholder="contact@school.edu" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="dismissalTime"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Dismissal Time</FormLabel>
+                        <FormControl>
+                          <Input {...field} type="time" placeholder="15:00" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

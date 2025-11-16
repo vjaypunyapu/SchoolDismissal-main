@@ -15,6 +15,7 @@ steps:
       - |
         API_KEY=$$(cat /workspace/api_key.txt)
         docker build \
+          --no-cache \
           --build-arg VITE_GOOGLE_MAPS_API_KEY="$$API_KEY" \
           -t us-central1-docker.pkg.dev/school-dismissal-1762519982/school-dismissal-repo/school-dismissal:latest \
           .

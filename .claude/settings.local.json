@@ -45,7 +45,10 @@
       "Bash(gcloud run jobs create:*)",
       "Bash(gcloud run jobs execute:*)",
       "Bash(gcloud run jobs delete:*)",
-      "Bash(gcloud sql instances describe:*)"
+      "Bash(gcloud sql instances describe:*)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run jobs:*)",
+      "Bash(cat:*)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run revisions list --service=school-dismissal --region=us-central1 --format=\"table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)\" --limit=10)"
     ],
     "deny": [],
     "ask": []

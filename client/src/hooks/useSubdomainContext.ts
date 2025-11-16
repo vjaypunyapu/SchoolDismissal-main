@@ -30,6 +30,12 @@ export function useSubdomainContext(): SubdomainInfo {
       return { context: "school", schoolSlug: "test-school" };
     }
 
+    // dismissify.com (no subdomain)
+    // Treat as school context to match Cloud Run behavior
+    if (host === "dismissify.com") {
+      return { context: "school", schoolSlug: "dismissify" };
+    }
+
     // Production with subdomain
     if (parts.length >= 3) {
       const subdomain = parts[0];
