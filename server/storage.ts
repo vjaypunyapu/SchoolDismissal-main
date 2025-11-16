@@ -28,6 +28,8 @@ import type {
   InsertSchoolCustomization,
   School,
   InsertSchool,
+  County,
+  InsertCounty,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -54,6 +56,7 @@ const dbSchema = {
   systemSettings: schema.systemSettings,
   schoolCustomizations: schema.schoolCustomizations,
   schools: schema.schools,
+  counties: schema.counties,
 };
 
 export interface IStorage {
@@ -164,13 +167,21 @@ export interface IStorage {
   createSchoolCustomization(customization: InsertSchoolCustomization): Promise<SchoolCustomization>;
 
   // School management methods
-  getAllSchools(): Promise<School[]>;
+  getAllSchools(countyId?: string): Promise<School[]>;
   getSchool(id: string): Promise<School | undefined>;
   createSchool(school: InsertSchool): Promise<School>;
   updateSchool(id: string, updates: Partial<InsertSchool>): Promise<School | undefined>;
   deleteSchool(id: string): Promise<boolean>;
   getAdminsBySchool(schoolId: string): Promise<Admin[]>;
   getTeachersBySchool(schoolId: string): Promise<Teacher[]>;
+
+  // County management methods
+  getAllCounties(): Promise<County[]>;
+  getCounty(id: string): Promise<County | undefined>;
+  createCounty(county: InsertCounty): Promise<County>;
+  updateCounty(id: string, updates: Partial<InsertCounty>): Promise<County | undefined>;
+  deleteCounty(id: string): Promise<boolean>;
+  getSchoolsByCounty(countyId: string): Promise<School[]>;
 }
 
 export class PostgresStorage implements IStorage {
@@ -1051,7 +1062,13 @@ export class PostgresStorage implements IStorage {
   }
 
   // School management methods
-  async getAllSchools(): Promise<School[]> {
+  async getAllSchools(countyId?: string): Promise<School[]> {
+    if (countyId) {
+      return await this.db
+        .select()
+        .from(schema.schools)
+        .where(eq(schema.schools.countyId, countyId));
+    }
     return await this.db.select().from(schema.schools);
   }
 
@@ -1130,6 +1147,57 @@ export class PostgresStorage implements IStorage {
       .select()
       .from(schema.teachers)
       .where(eq(schema.teachers.schoolId, schoolId));
+  }
+
+  // County management methods
+  async getAllCounties(): Promise<County[]> {
+    return await this.db.select().from(schema.counties);
+  }
+
+  async getCounty(id: string): Promise<County | undefined> {
+    const [county] = await this.db
+      .select()
+      .from(schema.counties)
+      .where(eq(schema.counties.id, id));
+    return county;
+  }
+
+  async createCounty(insertCounty: InsertCounty): Promise<County> {
+    const [county] = await this.db
+      .insert(schema.counties)
+      .values({
+        ...insertCounty,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+    return county;
+  }
+
+  async updateCounty(id: string, updates: Partial<InsertCounty>): Promise<County | undefined> {
+    const [county] = await this.db
+      .update(schema.counties)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.counties.id, id))
+      .returning();
+    return county;
+  }
+
+  async deleteCounty(id: string): Promise<boolean> {
+    const result = await this.db
+      .delete(schema.counties)
+      .where(eq(schema.counties.id, id));
+    return result.rowCount !== null && result.rowCount > 0;
+  }
+
+  async getSchoolsByCounty(countyId: string): Promise<School[]> {
+    return await this.db
+      .select()
+      .from(schema.schools)
+      .where(eq(schema.schools.countyId, countyId));
   }
 
   // Push subscription methods

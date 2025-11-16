@@ -77,11 +77,24 @@ export const authorizedPickupPersons = pgTable("authorized_pickup_persons", {
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
+// Counties table for multi-county support
+export const counties = pgTable("counties", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(), // e.g., "Fairfax County", "Loudoun County"
+  state: text("state").notNull(), // e.g., "VA", "MD"
+  contactEmail: text("contact_email"),
+  contactPhone: text("contact_phone"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: timestamp("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 // Schools table for multi-school support
 export const schools = pgTable("schools", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(), // URL-friendly identifier (e.g., "floris-elementary")
+  countyId: varchar("county_id"), // null for schools not associated with a county
   address: text("address"),
   city: text("city"),
   state: text("state"),
@@ -99,14 +112,15 @@ export const admins = pgTable("admins", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
-  role: text("role").notNull().default("admin"),
+  role: text("role").notNull().default("admin"), // admin, county_admin, school_admin, platform_admin
   passwordHash: text("password_hash"), // Hashed password
   activationToken: text("activation_token"), // Token for email verification
   isActive: boolean("is_active").notNull().default(false), // Account activation status
   activatedAt: timestamp("activated_at"), // When account was activated
-  schoolId: varchar("school_id"), // null for county super admin
-  isSuperAdmin: boolean("is_super_admin").notNull().default(false),
-  isCountySuperAdmin: boolean("is_county_super_admin").notNull().default(false),
+  schoolId: varchar("school_id"), // null for county/platform admins
+  countyId: varchar("county_id"), // null for platform admins
+  isSuperAdmin: boolean("is_super_admin").notNull().default(false), // Platform super admin (can see everything)
+  isCountySuperAdmin: boolean("is_county_super_admin").notNull().default(false), // Deprecated - use countyId instead
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
@@ -373,10 +387,19 @@ export const insertAuthorizedPickupPersonSchema = createInsertSchema(authorizedP
   verificationCode: true,
 });
 
+export const insertCountySchema = createInsertSchema(counties).pick({
+  name: true,
+  state: true,
+  contactEmail: true,
+  contactPhone: true,
+});
+
 export const insertAdminSchema = createInsertSchema(admins).pick({
   email: true,
   name: true,
+  role: true,
   schoolId: true,
+  countyId: true,
   isSuperAdmin: true,
   isCountySuperAdmin: true,
 });
@@ -539,6 +562,9 @@ export type School = typeof schools.$inferSelect;
 export type InsertSchool = typeof schools.$inferInsert;
 
 export type Admin = typeof admins.$inferSelect;
+
+export type InsertCounty = z.infer<typeof insertCountySchema>;
+export type County = typeof counties.$inferSelect;
 
 export type InsertGeofence = z.infer<typeof insertGeofenceSchema>;
 export type Geofence = typeof geofences.$inferSelect;

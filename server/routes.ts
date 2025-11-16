@@ -1013,7 +1013,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sessionId = await requireCountySuperAdminAuth(req, res);
       if (!sessionId) return;
 
-      const schools = await storage.getAllSchools();
+      // Get admin to check if they have a countyId (county admin)
+      const admin = await storage.getAdminBySessionId(sessionId);
+      const countyId = admin?.countyId || undefined;
+
+      // Filter schools by county if admin has a countyId
+      const schools = await storage.getAllSchools(countyId);
       res.json(schools);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
@@ -1192,6 +1197,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { id } = req.params;
       const teachers = await storage.getTeachersBySchool(id);
       res.json(teachers);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // County routes
+  app.get("/api/counties", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const counties = await storage.getAllCounties();
+      res.json(counties);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/counties/:id", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+      const county = await storage.getCounty(id);
+
+      if (!county) {
+        return res.status(404).json({ error: "County not found" });
+      }
+
+      res.json(county);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/counties", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const county = await storage.createCounty(req.body);
+      res.status(201).json(county);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/counties/:id/schools", async (req, res) => {
+    try {
+      const sessionId = await requireCountySuperAdminAuth(req, res);
+      if (!sessionId) return;
+
+      const { id } = req.params;
+      const schools = await storage.getSchoolsByCounty(id);
+      res.json(schools);
     } catch (error) {
       res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
     }
