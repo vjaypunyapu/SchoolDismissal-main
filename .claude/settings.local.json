@@ -49,7 +49,9 @@
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run jobs:*)",
       "Bash(cat:*)",
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run revisions list --service=school-dismissal --region=us-central1 --format=\"table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)\" --limit=10)",
-      "Bash(gcloud run jobs executions describe:*)"
+      "Bash(gcloud run jobs executions describe:*)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud builds submit --region=us-central1)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run deploy:*)"
     ],
     "deny": [],
     "ask": []

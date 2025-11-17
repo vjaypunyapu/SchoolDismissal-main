@@ -121,13 +121,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { email, password, name } = loginSchema.parse(req.body);
 
       // Security check: prevent teachers and admins from logging in as parents
+      // Only check for active accounts to allow flexibility during setup
       const teacher = await storage.getTeacherByEmail(email.toLowerCase());
-      if (teacher) {
+      if (teacher && teacher.isActive) {
         return res.status(403).json({ error: "This email is registered as a teacher. Please use the teacher portal." });
       }
 
       const admin = await storage.getAdminByEmail(email.toLowerCase());
-      if (admin) {
+      if (admin && admin.isActive) {
         return res.status(403).json({ error: "This email is registered as an admin. Please use the admin portal." });
       }
 
@@ -209,10 +210,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: passwordValidation.error });
       }
 
-      // Check if parent already exists
+      // Check if email is already registered in any role
       const existingParent = await storage.getParentByEmail(email.toLowerCase());
       if (existingParent) {
-        return res.status(409).json({ error: "An account with this email already exists" });
+        return res.status(409).json({ error: "An account with this email already exists. Please use a different email or login instead." });
+      }
+
+      const existingTeacher = await storage.getTeacherByEmail(email.toLowerCase());
+      if (existingTeacher) {
+        return res.status(409).json({ error: "This email is registered as a teacher. Please use a different email or use the teacher portal." });
+      }
+
+      const existingAdmin = await storage.getAdminByEmail(email.toLowerCase());
+      if (existingAdmin) {
+        return res.status(409).json({ error: "This email is registered as an admin. Please use a different email or use the admin portal." });
       }
 
       // Hash password and generate activation token
