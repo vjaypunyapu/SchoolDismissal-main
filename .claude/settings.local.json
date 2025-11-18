@@ -51,7 +51,9 @@
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run revisions list --service=school-dismissal --region=us-central1 --format=\"table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)\" --limit=10)",
       "Bash(gcloud run jobs executions describe:*)",
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud builds submit --region=us-central1)",
-      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run deploy:*)"
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run deploy:*)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run services describe school-dismissal --region us-central1 --format=\"value(status.latestReadyRevisionName,status.traffic[0].revisionName,status.traffic[0].percent)\")",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run revisions describe school-dismissal-security-fix --region us-central1 --format=\"value(metadata.creationTimestamp,status.conditions[0].lastTransitionTime)\")"
     ],
     "deny": [],
     "ask": []

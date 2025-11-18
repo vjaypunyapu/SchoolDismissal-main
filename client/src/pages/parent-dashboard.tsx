@@ -198,6 +198,11 @@ export default function ParentDashboard() {
   const childrenQuery = useQuery<Array<Child & { status: string; checkInEvent: any; queuePosition: number | null }>>({
     queryKey: ["/api/children/parent", params?.parentId, "with-status"],
     enabled: !!params?.parentId,
+    refetchInterval: (query) => {
+      // Poll every 5 seconds if any child is waiting for release
+      const hasWaiting = query.state.data?.some(child => child.status === "waiting_for_release");
+      return hasWaiting ? 5000 : false;
+    },
   });
 
   // Fetch schools for selection

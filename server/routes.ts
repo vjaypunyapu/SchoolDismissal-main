@@ -169,7 +169,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Password or name is required" });
       }
 
-      // Create parent session
+      // Create express session for parent
+      req.session.userId = parent.id;
+      req.session.email = parent.email;
+      req.session.role = 'parent';
+      req.session.name = parent.name;
+
+      // Also create verification session for backward compatibility
       const sessionId = crypto.randomUUID();
       const session = {
         sessionId,
@@ -2798,17 +2804,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Subscribe to push notifications
   app.post("/api/push/subscribe", async (req, res) => {
     try {
-      const sessionId = req.cookies.sessionId;
-      if (!sessionId) {
+      if (!req.session || !req.session.userId) {
         return res.status(401).json({ error: "Not authenticated" });
       }
 
-      const session = await storage.getSession(sessionId);
-      if (!session || session.expiresAt < new Date()) {
-        return res.status(401).json({ error: "Session expired" });
-      }
-
-      const parent = await storage.getParentByEmail(session.email);
+      const parent = await storage.getParent(req.session.userId);
       if (!parent) {
         return res.status(404).json({ error: "Parent not found" });
       }
