@@ -93,6 +93,7 @@ export function usePushNotifications() {
       });
 
       // Send subscription to server
+      console.log('[Push] Sending subscription to server...');
       const response = await fetch('/api/push/subscribe', {
         method: 'POST',
         headers: {
@@ -105,9 +106,15 @@ export function usePushNotifications() {
         })
       });
 
+      console.log('[Push] Server response status:', response.status);
+
       if (!response.ok) {
-        throw new Error('Failed to save subscription on server');
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        console.error('[Push] Server error:', errorData);
+        throw new Error(errorData.error || 'Failed to save subscription on server');
       }
+
+      console.log('[Push] Subscription saved successfully!');
 
       setIsSubscribed(true);
       setIsLoading(false);

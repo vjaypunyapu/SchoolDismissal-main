@@ -2804,14 +2804,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Subscribe to push notifications
   app.post("/api/push/subscribe", async (req, res) => {
     try {
+      console.log('[Push Subscribe] Request received');
+      console.log('[Push Subscribe] Session:', req.session ? 'exists' : 'missing');
+      console.log('[Push Subscribe] Session userId:', req.session?.userId);
+
       if (!req.session || !req.session.userId) {
+        console.log('[Push Subscribe] Not authenticated - session missing or no userId');
         return res.status(401).json({ error: "Not authenticated" });
       }
 
       const parent = await storage.getParent(req.session.userId);
       if (!parent) {
+        console.log('[Push Subscribe] Parent not found for userId:', req.session.userId);
         return res.status(404).json({ error: "Parent not found" });
       }
+
+      console.log('[Push Subscribe] Parent found:', parent.email);
 
       const { subscription, userAgent } = req.body;
 
@@ -2820,9 +2828,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const alreadyExists = existing.some(sub => sub.endpoint === subscription.endpoint);
 
       if (alreadyExists) {
+        console.log('[Push Subscribe] Already subscribed, returning success');
         return res.json({ success: true, message: "Already subscribed" });
       }
 
+      console.log('[Push Subscribe] Creating new subscription...');
       await storage.createPushSubscription({
         parentId: parent.id,
         endpoint: subscription.endpoint,
@@ -2831,12 +2841,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         userAgent: userAgent || req.headers['user-agent']
       });
 
-      console.log(`[Push] Parent ${parent.email} subscribed to push notifications`);
+      console.log(`[Push Subscribe] SUCCESS - Parent ${parent.email} subscribed to push notifications`);
 
       res.json({ success: true });
     } catch (error) {
-      console.error("[Push] Error subscribing:", error);
-      res.status(500).json({ error: "Failed to subscribe to push notifications" });
+      console.error('[Push Subscribe] ERROR:', error);
+      res.status(500).json({ error: error instanceof Error ? error.message : "Failed to subscribe to push notifications" });
     }
   });
 

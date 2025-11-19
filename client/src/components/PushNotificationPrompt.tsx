@@ -3,10 +3,12 @@ import { Bell, X } from 'lucide-react';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
+import { useToast } from '../hooks/use-toast';
 
 export function PushNotificationPrompt() {
   const [showPrompt, setShowPrompt] = useState(false);
   const [dismissed, setDismissed] = useState(false);
+  const { toast } = useToast();
   const { isSupported, isSubscribed, permission, subscribe, isLoading } = usePushNotifications();
 
   useEffect(() => {
@@ -32,6 +34,16 @@ export function PushNotificationPrompt() {
     const success = await subscribe();
     if (success) {
       setShowPrompt(false);
+      toast({
+        title: "Notifications Enabled!",
+        description: "You'll receive notifications when your child is ready for pickup.",
+      });
+    } else {
+      toast({
+        title: "Failed to Enable Notifications",
+        description: "Please check your browser settings and try again. Make sure you're logged in.",
+        variant: "destructive",
+      });
     }
   };
 
