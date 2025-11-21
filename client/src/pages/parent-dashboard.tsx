@@ -537,98 +537,152 @@ export default function ParentDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-bg">
-      <div className="max-w-7xl mx-auto p-4 space-y-6">
-        {/* Header Section */}
-        <div className="relative">
-          <div className="bg-gradient-primary rounded-2xl p-6 text-white shadow-xl">
-            <div className="flex justify-between items-start">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 bg-white/20 backdrop-blur-sm rounded-full px-4 py-2">
-                  <Home className="h-4 w-4" />
-                  <span className="text-sm font-medium">Parent Portal</span>
-                </div>
-                <h1 className="text-3xl lg:text-4xl font-bold">
-                  Welcome, {currentParent.name}
+      <div className="max-w-2xl mx-auto p-4 space-y-4">
+        {/* Header with gradient background */}
+        <div className="bg-gradient-primary rounded-2xl p-5 text-white shadow-lg">
+          <div className="flex justify-between items-center">
+            <div className="flex items-center gap-3">
+              <div className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-green-400 animate-pulse' : 'bg-red-400'}`}></div>
+              <div>
+                <h1 className="text-2xl font-bold">
+                  {currentParent.name}
                 </h1>
-                <p className="text-white/90 text-lg">
-                  Manage your children's dismissal and pickup information
+                <p className="text-xs text-white/80">
+                  {isConnected ? 'Live Updates' : isReconnecting ? 'Reconnecting...' : 'Offline'}
                 </p>
               </div>
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2 bg-white/20 backdrop-blur-sm rounded-full px-4 py-2">
-                  <div className={`w-3 h-3 rounded-full animate-pulse ${isConnected ? 'bg-green-400' : 'bg-red-400'}`}></div>
-                  <span className="text-sm text-white/90">
-                    {isConnected ? 'Live Updates' : isReconnecting ? `Reconnecting...` : 'Offline'}
-                  </span>
-                  {!isConnected && !isReconnecting && (
-                    <button 
-                      onClick={reconnect}
-                      className="text-xs text-white/80 hover:text-white underline ml-2"
-                      disabled={isReconnecting}
-                    >
-                      Retry
-                    </button>
-                  )}
-                </div>
-                <Button
-                  variant="secondary"
-                  onClick={handleLogout}
-                  data-testid="button-logout"
-                  className="bg-white/20 hover:bg-white/30 text-white border-white/20 backdrop-blur-sm"
-                >
-                  <LogOutIcon className="w-4 h-4 mr-2" />
-                  Logout
-                </Button>
-              </div>
             </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleLogout}
+              data-testid="button-logout"
+              className="bg-white/10 hover:bg-white/20 text-white border-0"
+            >
+              <LogOutIcon className="w-4 h-4 mr-2" />
+              Logout
+            </Button>
           </div>
         </div>
 
-        {/* Quick Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="card-elevated p-4 rounded-xl">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-primary/10 rounded-lg">
-                <Users className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Registered Children</p>
-                <p className="text-2xl font-bold">{childrenQuery.data?.length || 0}</p>
+        {/* PRIMARY CHECK-IN ACTION - Always show all children */}
+        {(() => {
+          const allChildren = childrenQuery.data ?? [];
+          const availableForCheckIn = allChildren.filter(child => child.status === "not_checked_in");
+
+          if (allChildren.length === 0) {
+            return null;
+          }
+
+          return (
+            <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-md">
+              {/* Bulk Check-in Button - only show if there are kids to check in */}
+              {availableForCheckIn.length > 1 && (
+                <Button
+                  size="lg"
+                  onClick={() => bulkCheckInMutation.mutate(availableForCheckIn.map(child => child.id))}
+                  disabled={bulkCheckInMutation.isPending}
+                  data-testid="button-check-in-all-top"
+                  className="w-full bg-gradient-to-r from-blue-500 to-green-400 hover:from-blue-600 hover:to-green-500 text-white font-bold text-lg py-5 shadow-md hover:shadow-lg transition-all rounded-2xl mb-4"
+                >
+                  {bulkCheckInMutation.isPending ? (
+                    <>
+                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                      <span>Notifying...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle className="h-6 w-6 mr-2" />
+                      <span>I'M HERE FOR {availableForCheckIn.length} KIDS</span>
+                    </>
+                  )}
+                </Button>
+              )}
+
+              {/* Individual Child Cards - Always show all children */}
+              {availableForCheckIn.length > 1 && (
+                <div className="mb-3 text-center">
+                  <p className="text-sm text-gray-600 dark:text-gray-400">Or tap a child:</p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                {allChildren.map((child) => {
+                  const canCheckIn = child.status === "not_checked_in";
+                  const isWaiting = child.status === "waiting_for_release";
+                  const isReleased = child.status === "released";
+
+                  return (
+                    <button
+                      key={child.id}
+                      onClick={() => canCheckIn ? checkInMutation.mutate(child.id) : null}
+                      disabled={!canCheckIn || checkInMutation.isPending}
+                      className={`rounded-2xl p-4 transition-all border flex flex-col items-start gap-2 ${
+                        canCheckIn
+                          ? 'bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 border-gray-200 dark:border-gray-600 cursor-pointer'
+                          : isWaiting
+                          ? 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-300 dark:border-yellow-600 cursor-default'
+                          : 'bg-green-50 dark:bg-green-900/20 border-green-300 dark:border-green-600 cursor-default'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 w-full">
+                        {/* Profile Picture */}
+                        {child.photoUrl ? (
+                          <img
+                            src={child.photoUrl}
+                            alt={child.name}
+                            className="w-12 h-12 rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold text-lg">
+                            {child.name.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+
+                        {/* Child Name */}
+                        <div className="flex-1 text-left">
+                          <div className="font-bold text-base text-gray-900 dark:text-white">
+                            {child.name}
+                          </div>
+                        </div>
+
+                        {/* Status Icon */}
+                        <div className="text-xl">
+                          {isReleased ? "✅" : isWaiting ? "⏱️" : "🎓"}
+                        </div>
+                      </div>
+
+                      {/* Status Text */}
+                      <div className="text-xs font-medium w-full">
+                        {isReleased ? (
+                          <span className="text-green-700 dark:text-green-400">Ready for Pickup</span>
+                        ) : isWaiting ? (
+                          <span className="text-yellow-700 dark:text-yellow-400">Teacher Notified</span>
+                        ) : (
+                          <span className="text-gray-600 dark:text-gray-400">In Class - Tap to notify</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          </div>
-          <div className="card-elevated p-4 rounded-xl">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-green-100 dark:bg-green-900/30 rounded-lg">
-                <CheckCircle className="h-5 w-5 text-green-600 dark:text-green-400" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Ready for Pickup</p>
-                <p className="text-2xl font-bold">
-                  {childrenQuery.data?.filter(child => child.status === "released").length || 0}
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="card-elevated p-4 rounded-xl">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-orange-100 dark:bg-orange-900/30 rounded-lg">
-                <Clock className="h-5 w-5 text-orange-600 dark:text-orange-400" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Waiting for Release</p>
-                <p className="text-2xl font-bold">
-                  {childrenQuery.data?.filter(child => child.status === "waiting_for_release").length || 0}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Location Tracking & Geofencing */}
         {sessionId && (
-          <div className="card-elevated p-6 rounded-xl">
-            <LocationTracker sessionId={sessionId} />
+          <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-md">
+            <LocationTracker
+              sessionId={sessionId}
+              currentLocation={currentLocation}
+              isTracking={isTracking}
+              geofenceEvents={geofenceEvents}
+              geofences={geofences}
+              startTracking={startTracking}
+              stopTracking={stopTracking}
+              isInsideGeofence={isInsideGeofence}
+            />
           </div>
         )}
 
@@ -636,295 +690,90 @@ export default function ParentDashboard() {
         <AnnouncementsList />
 
         {/* Main Content Cards */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+        <div className="space-y-4">
           {/* Register Child Section */}
-          <Card className="card-elevated border-0 shadow-lg">
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-3 text-xl">
-                <div className="p-2 bg-primary/10 rounded-lg">
-                  <Plus className="w-5 h-5 text-primary" />
-                </div>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-md">
+            <div className="mb-4">
+              <h3 className="flex items-center gap-2 text-lg font-bold text-gray-900 dark:text-white">
+                <Plus className="w-5 h-5 text-teal-500" />
                 Register Child
-              </CardTitle>
-              <CardDescription className="text-base">
+              </h3>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
                 Add a new child and their car number for pickup
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                  <FormField
-                    control={form.control}
-                    name="name"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Child's Name</FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            placeholder="Enter child's name"
-                            data-testid="input-child-name"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="carNumber"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Car Number</FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            placeholder="Car #123"
-                            data-testid="input-car-number"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="schoolId"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>School</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <FormControl>
-                            <SelectTrigger data-testid="select-school">
-                              <SelectValue placeholder="Select a school" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {schoolsQuery.data?.map((school) => (
-                              <SelectItem key={school.id} value={school.id}>
-                                {school.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <Button
-                    type="submit"
-                    className="w-full h-12 text-base font-semibold btn-gradient"
-                    disabled={addChildMutation.isPending}
-                    data-testid="button-register-child"
-                  >
-                    {addChildMutation.isPending ? (
-                      <>
-                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                        Registering...
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="h-4 w-4 mr-2" />
-                        Register Child
-                      </>
-                    )}
-                  </Button>
-                </form>
-              </Form>
-            </CardContent>
-          </Card>
-
-          {/* My Children Section */}
-          <Card className="card-elevated border-0 shadow-lg">
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-3 text-xl">
-                <div className="p-2 bg-accent/10 rounded-lg">
-                  <CarIcon className="w-5 h-5 text-accent" />
-                </div>
-                My Children
-              </CardTitle>
-              <CardDescription className="text-base">
-                Check in when you arrive for pickup
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {childrenQuery.isLoading ? (
-                <div className="text-center py-4">Loading children...</div>
-              ) : (childrenQuery.data?.length ?? 0) === 0 ? (
-                <div className="text-center py-4 text-muted-foreground">
-                  No children registered yet
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {/* Bulk Check-in Button */}
-                  {(() => {
-                    const availableForCheckIn = childrenQuery.data?.filter(child => child.status === "not_checked_in") ?? [];
-                    if (availableForCheckIn.length > 1) {
-                      return (
-                        <div className="mb-4 p-4 bg-gradient-to-r from-primary/10 to-accent/10 border border-primary/20 rounded-xl">
-                          <div className="flex items-center justify-between">
-                            <div className="space-y-1">
-                              <div className="font-semibold text-primary flex items-center gap-2">
-                                <Users className="h-4 w-4" />
-                                Bulk Check-in Available
-                              </div>
-                              <div className="text-sm text-muted-foreground">
-                                {availableForCheckIn.length} children ready to check in
-                              </div>
-                            </div>
-                            <Button
-                              onClick={() => bulkCheckInMutation.mutate(availableForCheckIn.map(child => child.id))}
-                              disabled={bulkCheckInMutation.isPending}
-                              data-testid="button-check-in-all"
-                              className="bg-primary hover:bg-primary/90 text-white font-semibold px-6 shadow-lg"
-                            >
-                              {bulkCheckInMutation.isPending ? (
-                                <>
-                                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                                  Checking In...
-                                </>
-                              ) : (
-                                <>
-                                  <CheckCircle className="h-4 w-4 mr-2" />
-                                  Check in All
-                                </>
-                              )}
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    }
-                    return null;
-                  })()}
-                  {childrenQuery.data?.map((child) => {
-                    const renderActionButton = () => {
-                      switch (child.status) {
-                        case "not_checked_in":
-                          return (
-                            <Button
-                              size="lg"
-                              onClick={() => checkInMutation.mutate(child.id)}
-                              disabled={checkInMutation.isPending}
-                              data-testid={`button-check-in-${child.id}`}
-                              className="bg-accent hover:bg-accent/90 text-white font-semibold px-6 py-3 shadow-lg hover:shadow-xl transition-all"
-                            >
-                              {checkInMutation.isPending ? (
-                                <>
-                                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                                  Checking In...
-                                </>
-                              ) : (
-                                <>
-                                  <CheckCircle className="h-4 w-4 mr-2" />
-                                  I'm Here
-                                </>
-                              )}
-                            </Button>
-                          );
-                        case "waiting_for_release":
-                          return (
-                            <div className="text-center space-y-2">
-                              <div className="status-pending px-4 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2">
-                                <Clock className="h-4 w-4" />
-                                Waiting for Release
-                              </div>
-                              {child.queuePosition && (
-                                <div className="text-sm font-semibold text-primary">
-                                  Queue Position: #{child.queuePosition}
-                                </div>
-                              )}
-                              <div className="text-xs text-muted-foreground">
-                                Teacher will release when ready
-                              </div>
-                            </div>
-                          );
-                        case "released":
-                          return (
-                            <div className="text-center space-y-2">
-                              <div className="status-picked-up px-4 py-3 rounded-xl font-semibold text-sm flex items-center justify-center gap-2">
-                                <CheckCircle className="h-4 w-4" />
-                                Ready for Pickup!
-                              </div>
-                              <div className="text-xs text-muted-foreground">
-                                Please proceed to pickup area
-                              </div>
-                            </div>
-                          );
-                        default:
-                          return null;
-                      }
-                    };
-
-                    return (
-                      <div
-                        key={child.id}
-                        className="flex items-center justify-between p-4 border border-border/50 rounded-xl bg-card/50 backdrop-blur-sm hover:shadow-md transition-all"
-                        data-testid={`child-card-${child.id}`}
-                      >
-                        <div className="flex items-start gap-3 flex-1">
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <div className="font-medium" data-testid={`text-child-name-${child.id}`}>
-                                {child.name}
-                              </div>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleEditChild(child)}
-                                className="h-7 w-7 p-0"
-                                data-testid={`button-edit-${child.id}`}
-                              >
-                                <Edit2 className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleShowQRCode(child)}
-                                className="h-7 w-7 p-0"
-                                data-testid={`button-qr-${child.id}`}
-                                title="Show QR Code"
-                              >
-                                <QrCode className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                            <div className="text-sm text-muted-foreground" data-testid={`text-car-number-${child.id}`}>
-                              {child.carNumber}
-                            </div>
-                            {child.checkInEvent && (
-                              <div className="text-xs text-muted-foreground mt-1">
-                                {child.status === "waiting_for_release" && 
-                                  `Checked in: ${new Date(child.checkInEvent.checkedInAt).toLocaleTimeString()}`
-                                }
-                                {child.status === "released" && child.checkInEvent.dismissedAt &&
-                                  `Released: ${new Date(child.checkInEvent.dismissedAt).toLocaleTimeString()}`
-                                }
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        {renderActionButton()}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+              </p>
+            </div>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-3">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-sm font-medium text-gray-700 dark:text-gray-300">Child's Name</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Enter child's name"
+                          data-testid="input-child-name"
+                          className="bg-gray-50 dark:bg-gray-700 border-gray-200 dark:border-gray-600"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="carNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-sm font-medium text-gray-700 dark:text-gray-300">Car Number</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="Car #123"
+                          data-testid="input-car-number"
+                          className="bg-gray-50 dark:bg-gray-700 border-gray-200 dark:border-gray-600"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <Button
+                  type="submit"
+                  className="w-full bg-teal-500 hover:bg-teal-600 text-white font-semibold py-3 rounded-xl"
+                  disabled={addChildMutation.isPending}
+                  data-testid="button-register-child"
+                >
+                  {addChildMutation.isPending ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Registering...
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Register Child
+                    </>
+                  )}
+                </Button>
+              </form>
+            </Form>
+          </div>
 
           {/* Authorized Pickup Section */}
-          <Card className="card-elevated border-0 shadow-lg">
-            <CardHeader className="pb-4">
-              <CardTitle className="flex items-center gap-3 text-xl">
-                <div className="p-2 bg-secondary/10 rounded-lg">
-                  <ShieldCheckIcon className="w-5 h-5 text-secondary" />
-                </div>
+          <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-md">
+            <div className="mb-4">
+              <h3 className="flex items-center gap-2 text-lg font-bold text-gray-900 dark:text-white">
+                <ShieldCheckIcon className="w-5 h-5 text-orange-500" />
                 Authorized Pickup
-              </CardTitle>
-              <CardDescription className="text-base">
+              </h3>
+              <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
                 Manage who is authorized to pick up your children
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
+              </p>
+            </div>
+            <div>
               {/* Add Authorized Person Form */}
               <Form {...authorizedPickupForm}>
                 <form onSubmit={authorizedPickupForm.handleSubmit(onAuthorizedPickupSubmit)} className="space-y-4 mb-6">
@@ -981,13 +830,13 @@ export default function ParentDashboard() {
                   />
                   <Button
                     type="submit"
-                    className="w-full h-12 text-base font-semibold bg-secondary hover:bg-secondary/90 text-white shadow-lg"
+                    className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 rounded-xl"
                     disabled={addAuthorizedPickupMutation.isPending}
                     data-testid="button-add-authorized"
                   >
                     {addAuthorizedPickupMutation.isPending ? (
                       <>
-                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
                         Adding...
                       </>
                     ) : (
@@ -1042,8 +891,8 @@ export default function ParentDashboard() {
                   </div>
                 )}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </div>
 
         {/* Edit Child Dialog */}
