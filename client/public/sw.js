@@ -1,46 +1,49 @@
-// Service Worker for Push Notifications and PWA
-const CACHE_NAME = 'dismissify-v3';
-const STATIC_CACHE = 'dismissify-static-v3';
-const DYNAMIC_CACHE = 'dismissify-dynamic-v3';
+// Service Worker for Push Notifications and PWA with Auto-Update
+const CACHE_VERSION = 'v5';
+const CACHE_NAME = `dismissify-${CACHE_VERSION}`;
+const STATIC_CACHE = `dismissify-static-${CACHE_VERSION}`;
+const DYNAMIC_CACHE = `dismissify-dynamic-${CACHE_VERSION}`;
 
-// Assets to cache immediately
+// Assets to cache immediately (minimal set)
 const STATIC_ASSETS = [
-  '/',
-  '/parent-login',
-  '/teacher-login',
-  '/admin-login',
   '/offline.html',
   '/manifest.json'
 ];
 
-// Install event - cache static assets
+// Install event - cache only essential offline assets
 self.addEventListener('install', (event) => {
-  console.log('[Service Worker] Installing...');
+  console.log('[Service Worker] Installing version:', CACHE_VERSION);
   event.waitUntil(
     caches.open(STATIC_CACHE)
       .then((cache) => {
-        console.log('[Service Worker] Caching static assets');
+        console.log('[Service Worker] Caching offline assets');
         return cache.addAll(STATIC_ASSETS);
       })
-      .then(() => self.skipWaiting())
+      .then(() => self.skipWaiting()) // Activate immediately
   );
 });
 
-// Activate event - clean up old caches
+// Activate event - clean up old caches and take control immediately
 self.addEventListener('activate', (event) => {
-  console.log('[Service Worker] Activating...');
+  console.log('[Service Worker] Activating version:', CACHE_VERSION);
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames
-          .filter((name) => name !== STATIC_CACHE && name !== DYNAMIC_CACHE)
-          .map((name) => caches.delete(name))
+          .filter((name) => !name.includes(CACHE_VERSION))
+          .map((name) => {
+            console.log('[Service Worker] Deleting old cache:', name);
+            return caches.delete(name);
+          })
       );
-    }).then(() => self.clients.claim())
+    }).then(() => {
+      console.log('[Service Worker] Claiming clients');
+      return self.clients.claim(); // Take control of all pages immediately
+    })
   );
 });
 
-// Fetch event - serve from cache, fallback to network
+// Fetch event - Network First for app files, Cache First for images
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -55,33 +58,71 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  event.respondWith(
-    caches.match(request)
-      .then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
+  // Skip Chrome extensions
+  if (url.protocol === 'chrome-extension:') {
+    return;
+  }
 
-        return fetch(request)
-          .then((networkResponse) => {
-            // Clone the response
-            const responseToCache = networkResponse.clone();
-
-            // Cache dynamic content
-            caches.open(DYNAMIC_CACHE)
-              .then((cache) => {
-                cache.put(request, responseToCache);
-              });
-
-            return networkResponse;
-          })
-          .catch(() => {
-            // Offline fallback
+  // Network First strategy for HTML, JS, CSS (always get latest)
+  if (
+    request.destination === 'document' ||
+    request.destination === 'script' ||
+    request.destination === 'style' ||
+    url.pathname.startsWith('/assets/')
+  ) {
+    event.respondWith(
+      fetch(request)
+        .then((networkResponse) => {
+          // Clone and cache the response
+          const responseToCache = networkResponse.clone();
+          caches.open(DYNAMIC_CACHE).then((cache) => {
+            cache.put(request, responseToCache);
+          });
+          return networkResponse;
+        })
+        .catch(() => {
+          // Fallback to cache if offline
+          return caches.match(request).then((cachedResponse) => {
+            if (cachedResponse) {
+              return cachedResponse;
+            }
+            // If it's a document and we're offline, show offline page
             if (request.destination === 'document') {
               return caches.match('/offline.html');
             }
           });
+        })
+    );
+    return;
+  }
+
+  // Cache First for images and fonts (they rarely change)
+  if (
+    request.destination === 'image' ||
+    request.destination === 'font'
+  ) {
+    event.respondWith(
+      caches.match(request).then((cachedResponse) => {
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+        return fetch(request).then((networkResponse) => {
+          const responseToCache = networkResponse.clone();
+          caches.open(DYNAMIC_CACHE).then((cache) => {
+            cache.put(request, responseToCache);
+          });
+          return networkResponse;
+        });
       })
+    );
+    return;
+  }
+
+  // Default: Network First for everything else
+  event.respondWith(
+    fetch(request)
+      .then((response) => response)
+      .catch(() => caches.match(request))
   );
 });
 
@@ -101,8 +142,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'School Dismissal';
   const options = {
     body: data.body || 'You have a new notification',
-    icon: '/icon-192.png',
-    badge: '/badge-72.png',
+    icon: '/icons/icon-192x192.png',
+    badge: '/icons/icon-192x192.png',
     data: data.data || {},
     tag: data.tag || 'default',
     requireInteraction: data.requireInteraction || false,
@@ -155,4 +196,12 @@ self.addEventListener('pushsubscriptionchange', (event) => {
       });
     })
   );
+});
+
+// Listen for messages from the client
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    console.log('[Service Worker] Received SKIP_WAITING message');
+    self.skipWaiting();
+  }
 });
