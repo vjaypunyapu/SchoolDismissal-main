@@ -599,70 +599,88 @@ export default function ParentDashboard() {
                 </Button>
               )}
 
-              {/* Individual Child Cards - Always show all children */}
+              {/* Individual Child Cards - Horizontal layout like screenshot */}
               {availableForCheckIn.length > 1 && (
                 <div className="mb-3 text-center">
                   <p className="text-sm text-gray-600 dark:text-gray-400">Or tap a child:</p>
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                {allChildren.map((child) => {
+              <div className="space-y-3">
+                {allChildren.map((child, index) => {
                   const canCheckIn = child.status === "not_checked_in";
                   const isWaiting = child.status === "waiting_for_release";
                   const isReleased = child.status === "released";
 
                   return (
-                    <button
+                    <div
                       key={child.id}
-                      onClick={() => canCheckIn ? checkInMutation.mutate(child.id) : null}
-                      disabled={!canCheckIn || checkInMutation.isPending}
-                      className={`rounded-2xl p-4 transition-all border flex flex-col items-start gap-2 ${
-                        canCheckIn
-                          ? 'bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 border-gray-200 dark:border-gray-600 cursor-pointer'
-                          : isWaiting
-                          ? 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-300 dark:border-yellow-600 cursor-default'
-                          : 'bg-green-50 dark:bg-green-900/20 border-green-300 dark:border-green-600 cursor-default'
-                      }`}
+                      className="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-200 dark:border-gray-700"
                     >
-                      <div className="flex items-center gap-3 w-full">
+                      <div className="flex items-center gap-4">
                         {/* Profile Picture */}
-                        {child.photoUrl ? (
-                          <img
-                            src={child.photoUrl}
-                            alt={child.name}
-                            className="w-12 h-12 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold text-lg">
-                            {child.name.charAt(0).toUpperCase()}
-                          </div>
-                        )}
+                        <div className="flex-shrink-0">
+                          {child.photoUrl ? (
+                            <img
+                              src={child.photoUrl}
+                              alt={child.name}
+                              className="w-16 h-16 rounded-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold text-2xl">
+                              {child.name.charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                        </div>
 
-                        {/* Child Name */}
-                        <div className="flex-1 text-left">
-                          <div className="font-bold text-base text-gray-900 dark:text-white">
+                        {/* Child Info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className="text-xs text-gray-500 dark:text-gray-400">Child {index + 1}</span>
+                          </div>
+                          <h3 className="font-bold text-lg text-gray-900 dark:text-white truncate">
                             {child.name}
+                          </h3>
+                          <div className="flex items-center gap-4 mt-2 text-sm text-gray-600 dark:text-gray-400">
+                            <div className="flex items-center gap-1">
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
+                              </svg>
+                              <span>Car No. {child.carNumber || 'N/A'}</span>
+                            </div>
+                            {(isWaiting || isReleased) && child.checkedInAt && (
+                              <div className="flex items-center gap-1">
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                                <span>Check-in: {new Date(child.checkedInAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}</span>
+                              </div>
+                            )}
                           </div>
                         </div>
 
-                        {/* Status Icon */}
-                        <div className="text-xl">
-                          {isReleased ? "✅" : isWaiting ? "⏱️" : "🎓"}
+                        {/* Action Button */}
+                        <div className="flex-shrink-0">
+                          {canCheckIn ? (
+                            <Button
+                              onClick={() => checkInMutation.mutate(child.id)}
+                              disabled={checkInMutation.isPending}
+                              className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white font-semibold px-6 py-2 rounded-full shadow-md"
+                            >
+                              I'm Here
+                            </Button>
+                          ) : isWaiting ? (
+                            <div className="bg-gradient-to-r from-orange-400 to-orange-500 text-white font-semibold px-6 py-2 rounded-full shadow-md">
+                              Waiting for Release
+                            </div>
+                          ) : (
+                            <div className="bg-gradient-to-r from-green-500 to-green-600 text-white font-semibold px-6 py-2 rounded-full shadow-md">
+                              Ready for Pickup!
+                            </div>
+                          )}
                         </div>
                       </div>
-
-                      {/* Status Text */}
-                      <div className="text-xs font-medium w-full">
-                        {isReleased ? (
-                          <span className="text-green-700 dark:text-green-400">Ready for Pickup</span>
-                        ) : isWaiting ? (
-                          <span className="text-yellow-700 dark:text-yellow-400">Teacher Notified</span>
-                        ) : (
-                          <span className="text-gray-600 dark:text-gray-400">In Class - Tap to notify</span>
-                        )}
-                      </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
