@@ -1,24 +1,31 @@
 import { Button } from "@/components/ui/button";
-import { useGeofencing } from "@/hooks/useGeofencing";
 import { GoogleMap } from "@/components/GoogleMap";
 import { MapPin, Navigation } from "lucide-react";
+import type { Location, GeofenceConfig } from "@/lib/geofencing";
+import type { GeofenceEventData } from "@/hooks/useGeofencing";
 
 interface LocationTrackerProps {
   sessionId: string | null;
+  currentLocation: Location | null;
+  isTracking: boolean;
+  geofenceEvents: GeofenceEventData[];
+  geofences: GeofenceConfig[];
+  startTracking: () => Promise<boolean>;
+  stopTracking: () => void;
+  isInsideGeofence: (geofenceId: string) => boolean;
   onLocationUpdate?: (location: any) => void;
 }
 
-export function LocationTracker({ sessionId, onLocationUpdate }: LocationTrackerProps) {
-  const {
-    currentLocation,
-    isTracking,
-    geofenceEvents,
-    geofences,
-    startTracking,
-    stopTracking,
-    isInsideGeofence
-  } = useGeofencing(sessionId || undefined);
-
+export function LocationTracker({
+  sessionId,
+  currentLocation,
+  isTracking,
+  geofenceEvents,
+  geofences,
+  startTracking,
+  stopTracking,
+  isInsideGeofence,
+}: LocationTrackerProps) {
   if (!sessionId) {
     return null;
   }

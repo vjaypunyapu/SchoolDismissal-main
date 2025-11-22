@@ -33,7 +33,15 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, "dist/public"),
     emptyOutDir: true,
+    // Ensure PWA assets (manifest, service worker, icons) are copied
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, "client/index.html"),
+      },
+    },
   },
+  // PWA: Service worker is in public/sw.js and will be served at /sw.js
+  publicDir: path.resolve(__dirname, "client/public"),
   server: {
     fs: {
       strict: true,

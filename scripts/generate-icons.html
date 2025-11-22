@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Generate Dismissify Icons</title>
+</head>
+<body>
+  <h1>Icon Generator for Dismissify</h1>
+  <p>This will generate placeholder icons. Right-click each canvas and save as PNG to client/public/icons/</p>
+
+  <div id="canvases"></div>
+
+  <script>
+    const sizes = [72, 96, 128, 144, 152, 192, 384, 512];
+    const container = document.getElementById('canvases');
+
+    sizes.forEach(size => {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      // Background gradient
+      const gradient = ctx.createLinearGradient(0, 0, size, size);
+      gradient.addColorStop(0, '#3b82f6');
+      gradient.addColorStop(1, '#8b5cf6');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, size, size);
+
+      // Add rounded corners (for maskable icons)
+      const radius = size * 0.2;
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.beginPath();
+      ctx.moveTo(radius, 0);
+      ctx.arcTo(size, 0, size, size, radius);
+      ctx.arcTo(size, size, 0, size, radius);
+      ctx.arcTo(0, size, 0, 0, radius);
+      ctx.arcTo(0, 0, size, 0, radius);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalCompositeOperation = 'source-over';
+
+      // Draw "D" letter
+      ctx.fillStyle = 'white';
+      ctx.font = `bold ${size * 0.5}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('D', size / 2, size / 2);
+
+      // Add to page
+      const wrapper = document.createElement('div');
+      wrapper.style.marginBottom = '20px';
+
+      const label = document.createElement('p');
+      label.textContent = `${size}x${size} - icon-${size}x${size}.png`;
+      label.style.fontWeight = 'bold';
+
+      wrapper.appendChild(label);
+      wrapper.appendChild(canvas);
+      container.appendChild(wrapper);
+    });
+
+    // Generate shortcut icons
+    const shortcutIcons = [
+      { name: 'checkin-icon-96x96.png', text: '✓', color: '#10b981' },
+      { name: 'children-icon-96x96.png', text: '👨‍👩‍👧', color: '#f59e0b' }
+    ];
+
+    shortcutIcons.forEach(icon => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+
+      // Background
+      ctx.fillStyle = icon.color;
+      ctx.fillRect(0, 0, 96, 96);
+
+      // Rounded corners
+      const radius = 96 * 0.2;
+      ctx.globalCompositeOperation = 'destination-in';
+      ctx.beginPath();
+      ctx.moveTo(radius, 0);
+      ctx.arcTo(96, 0, 96, 96, radius);
+      ctx.arcTo(96, 96, 0, 96, radius);
+      ctx.arcTo(0, 96, 0, 0, radius);
+      ctx.arcTo(0, 0, 96, 0, radius);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalCompositeOperation = 'source-over';
+
+      // Draw icon
+      ctx.fillStyle = 'white';
+      ctx.font = `bold ${96 * 0.5}px Arial`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(icon.text, 96 / 2, 96 / 2);
+
+      // Add to page
+      const wrapper = document.createElement('div');
+      wrapper.style.marginBottom = '20px';
+
+      const label = document.createElement('p');
+      label.textContent = icon.name;
+      label.style.fontWeight = 'bold';
+
+      wrapper.appendChild(label);
+      wrapper.appendChild(canvas);
+      container.appendChild(wrapper);
+    });
+
+    // Generate badge icon
+    const badgeCanvas = document.createElement('canvas');
+    badgeCanvas.width = 72;
+    badgeCanvas.height = 72;
+    const badgeCtx = badgeCanvas.getContext('2d');
+
+    // Background
+    badgeCtx.fillStyle = '#3b82f6';
+    badgeCtx.beginPath();
+    badgeCtx.arc(36, 36, 36, 0, Math.PI * 2);
+    badgeCtx.fill();
+
+    // Badge text
+    badgeCtx.fillStyle = 'white';
+    badgeCtx.font = 'bold 32px Arial';
+    badgeCtx.textAlign = 'center';
+    badgeCtx.textBaseline = 'middle';
+    badgeCtx.fillText('D', 36, 36);
+
+    const badgeWrapper = document.createElement('div');
+    badgeWrapper.style.marginBottom = '20px';
+    const badgeLabel = document.createElement('p');
+    badgeLabel.textContent = 'badge-72.png';
+    badgeLabel.style.fontWeight = 'bold';
+    badgeWrapper.appendChild(badgeLabel);
+    badgeWrapper.appendChild(badgeCanvas);
+    container.appendChild(badgeWrapper);
+  </script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      background: #f3f4f6;
+    }
+    canvas {
+      border: 2px solid #ddd;
+      background: white;
+      display: block;
+    }
+    h1 {
+      color: #111827;
+    }
+    p {
+      color: #6b7280;
+    }
+  </style>
+</body>
+</html>

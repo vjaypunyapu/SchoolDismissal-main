@@ -25,14 +25,40 @@ export function serveStatic(app: Express) {
     );
   }
 
-  app.use(express.static(distPath));
+  // Serve static files with cache control
+  app.use(express.static(distPath, {
+    maxAge: 0, // Don't cache in development/testing
+    etag: true,
+    lastModified: true,
+    setHeaders: (res, path) => {
+      // Don't cache HTML files
+      if (path.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      }
+      // Short cache for JS/CSS to allow updates
+      else if (path.endsWith('.js') || path.endsWith('.css')) {
+        res.setHeader('Cache-Control', 'public, max-age=300'); // 5 minutes
+      }
+    }
+  }));
 
   // fall through to index.html if the file doesn't exist
-  // IMPORTANT: Don't catch /api routes - only catch client-side routes
+  // IMPORTANT: Don't catch /api routes or static files - only catch client-side routes
   app.use((req, res, next) => {
+    // Don't intercept API routes
     if (req.path.startsWith('/api')) {
       return next();
     }
+
+    // Don't intercept PWA and static files
+    const staticFileExtensions = ['.json', '.js', '.css', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico', '.webp', '.html', '.xml', '.txt'];
+    const hasStaticExtension = staticFileExtensions.some(ext => req.path.endsWith(ext));
+    if (hasStaticExtension) {
+      // Let express.static handle it, or return 404 if not found
+      return next();
+    }
+
+    // For client-side routes, serve index.html
     res.sendFile(path.resolve(distPath, "index.html"));
   });
 }
