@@ -31,71 +31,61 @@ export function LocationTracker({
   }
 
   return (
-    <div className="mb-8" data-testid="location-tracker">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
-          <MapPin className="w-5 h-5 text-blue-600" />
-          Location Tracking
-        </h3>
+    <div data-testid="location-tracker">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+            isTracking ? 'bg-green-100 dark:bg-green-900/20' : 'bg-gray-100 dark:bg-gray-800'
+          }`}>
+            <MapPin className={`w-5 h-5 ${
+              isTracking ? 'text-green-600 dark:text-green-400' : 'text-gray-600 dark:text-gray-400'
+            }`} />
+          </div>
+          <div>
+            <h3 className="font-semibold text-gray-900 dark:text-white">
+              Location Tracking
+            </h3>
+            <div className="flex items-center gap-2 mt-1">
+              <div className={`w-2 h-2 rounded-full ${
+                isTracking ? 'bg-green-500 animate-pulse' : 'bg-gray-400'
+              }`} />
+              <span className="text-sm text-gray-600 dark:text-gray-400">
+                {isTracking ? 'Active' : 'Disabled'}
+              </span>
+              {isTracking && geofences.some(g => isInsideGeofence(g.id)) && (
+                <>
+                  <span className="text-gray-400">•</span>
+                  <span className="text-sm text-green-600 dark:text-green-400">
+                    In School Zone
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="flex items-center space-x-2">
           {isTracking ? (
             <Button
               onClick={stopTracking}
-              variant="destructive"
+              variant="outline"
               size="sm"
+              className="text-red-600 border-red-300 hover:bg-red-50"
               data-testid="button-stop-tracking"
             >
-              Stop Tracking
+              Stop
             </Button>
           ) : (
             <Button
               onClick={startTracking}
-              className="bg-blue-600 hover:bg-blue-700"
+              className="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white"
               size="sm"
               data-testid="button-start-tracking"
             >
               <Navigation className="w-4 h-4 mr-2" />
-              Enable Location
+              Enable
             </Button>
           )}
-        </div>
-      </div>
-      
-      {/* Map Display */}
-      <GoogleMap 
-        center={currentLocation ? { lat: currentLocation.latitude, lng: currentLocation.longitude } : { lat: 40.7128, lng: -74.0060 }}
-        userLocation={currentLocation || undefined}
-        geofences={geofences}
-        className="w-full h-64 rounded-lg border mb-4"
-      />
-      
-      {/* Location Status Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-        <div className="bg-white dark:bg-gray-800 rounded-lg p-3 border">
-          <div className="flex items-center space-x-2">
-            <div className={`w-2 h-2 rounded-full ${
-              isTracking ? 'bg-green-500 animate-pulse' : 'bg-gray-400'
-            }`} />
-            <span className="text-sm font-medium">
-              {isTracking ? 'Tracking Active' : 'Tracking Stopped'}
-            </span>
-          </div>
-        </div>
-        
-        <div className="bg-white dark:bg-gray-800 rounded-lg p-3 border">
-          <div className="text-sm">
-            <span className="font-medium">In School Zone: </span>
-            <span className={geofences.some(g => isInsideGeofence(g.id)) ? 'text-green-600' : 'text-gray-500'}>
-              {geofences.some(g => isInsideGeofence(g.id)) ? 'Yes' : 'No'}
-            </span>
-          </div>
-        </div>
-        
-        <div className="bg-white dark:bg-gray-800 rounded-lg p-3 border">
-          <div className="text-sm">
-            <span className="font-medium">Events: </span>
-            <span className="text-gray-600">{geofenceEvents.length}</span>
-          </div>
         </div>
       </div>
       
