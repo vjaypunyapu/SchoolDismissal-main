@@ -99,7 +99,8 @@
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud beta run domain-mappings list --region=us-central1 --format=yaml)",
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run services get-iam-policy school-dismissal --region=us-central1 --format=json)",
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud secrets versions add GOOGLE_MAPS_API_KEY --data-file=-)",
-      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud secrets versions add VITE_GOOGLE_MAPS_API_KEY --data-file=-)"
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud secrets versions add VITE_GOOGLE_MAPS_API_KEY --data-file=-)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run revisions list --service=school-dismissal --region=us-central1 --format=\"table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)\" --limit=2)"
     ],
     "deny": [],
     "ask": []

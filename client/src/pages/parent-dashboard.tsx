@@ -539,28 +539,27 @@ export default function ParentDashboard() {
     <div className="min-h-screen bg-gradient-bg">
       <div className="max-w-2xl mx-auto p-4 space-y-4">
         {/* Header with gradient background */}
-        <div className="bg-gradient-primary rounded-2xl p-5 text-white shadow-lg">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-3">
-              <div className={`w-2.5 h-2.5 rounded-full ${isConnected ? 'bg-green-400 animate-pulse' : 'bg-red-400'}`}></div>
-              <div>
-                <h1 className="text-2xl font-bold">
-                  {currentParent.name}
-                </h1>
-                <p className="text-xs text-white/80">
-                  {isConnected ? 'Live Updates' : isReconnecting ? 'Reconnecting...' : 'Offline'}
-                </p>
-              </div>
+        <div className="bg-gradient-to-br from-pink-500 via-purple-500 to-blue-500 rounded-3xl p-6 text-white shadow-lg">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-sm font-medium opacity-90 mb-1">
+                {isConnected ? '🟢 Live' : isReconnecting ? '🟡 Reconnecting...' : '🔴 Offline'}
+              </p>
+              <h1 className="text-3xl font-bold mb-1">
+                Hi, {currentParent.name.split(' ')[0]} 👋
+              </h1>
+              <p className="text-sm opacity-90">
+                Manage your children's pickup
+              </p>
             </div>
             <Button
               variant="ghost"
-              size="sm"
+              size="icon"
               onClick={handleLogout}
               data-testid="button-logout"
-              className="bg-white/10 hover:bg-white/20 text-white border-0"
+              className="bg-white/20 hover:bg-white/30 text-white border-0 rounded-full w-10 h-10"
             >
-              <LogOutIcon className="w-4 h-4 mr-2" />
-              Logout
+              <LogOutIcon className="w-5 h-5" />
             </Button>
           </div>
         </div>
@@ -617,7 +616,8 @@ export default function ParentDashboard() {
                       key={child.id}
                       className="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-200 dark:border-gray-700"
                     >
-                      <div className="flex items-center gap-4">
+                      {/* Top Section: Profile Picture and Info */}
+                      <div className="flex items-center gap-4 mb-3">
                         {/* Profile Picture */}
                         <div className="flex-shrink-0">
                           {child.photoUrl ? (
@@ -638,18 +638,18 @@ export default function ParentDashboard() {
                           <div className="flex items-center gap-2 mb-1">
                             <span className="text-xs text-gray-500 dark:text-gray-400">Child {index + 1}</span>
                           </div>
-                          <h3 className="font-bold text-lg text-gray-900 dark:text-white truncate">
+                          <h3 className="font-bold text-lg text-gray-900 dark:text-white truncate mb-2">
                             {child.name}
                           </h3>
-                          <div className="flex items-center gap-4 mt-2 text-sm text-gray-600 dark:text-gray-400">
-                            <div className="flex items-center gap-1">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400">
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
                               </svg>
                               <span>Car No. {child.carNumber || 'N/A'}</span>
                             </div>
                             {(isWaiting || isReleased) && child.checkInEvent?.checkedInAt && (
-                              <div className="flex items-center gap-1">
+                              <div className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400">
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
@@ -658,27 +658,27 @@ export default function ParentDashboard() {
                             )}
                           </div>
                         </div>
+                      </div>
 
-                        {/* Action Button */}
-                        <div className="flex-shrink-0">
-                          {canCheckIn ? (
-                            <Button
-                              onClick={() => checkInMutation.mutate(child.id)}
-                              disabled={checkInMutation.isPending}
-                              className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white font-semibold px-6 py-2 rounded-full shadow-md"
-                            >
-                              I'm Here
-                            </Button>
-                          ) : isWaiting ? (
-                            <div className="bg-gradient-to-r from-orange-400 to-orange-500 text-white font-semibold px-6 py-2 rounded-full shadow-md">
-                              Waiting for Release
-                            </div>
-                          ) : (
-                            <div className="bg-gradient-to-r from-green-500 to-green-600 text-white font-semibold px-6 py-2 rounded-full shadow-md">
-                              Ready for Pickup!
-                            </div>
-                          )}
-                        </div>
+                      {/* Bottom Section: Action Button */}
+                      <div>
+                        {canCheckIn ? (
+                          <Button
+                            onClick={() => checkInMutation.mutate(child.id)}
+                            disabled={checkInMutation.isPending}
+                            className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white font-semibold px-6 py-3 rounded-full shadow-md w-full"
+                          >
+                            I'm Here
+                          </Button>
+                        ) : isWaiting ? (
+                          <div className="bg-gradient-to-r from-orange-400 to-orange-500 text-white font-semibold px-6 py-3 rounded-full shadow-md text-center">
+                            Waiting for Release
+                          </div>
+                        ) : (
+                          <div className="bg-gradient-to-r from-green-500 to-green-600 text-white font-semibold px-6 py-3 rounded-full shadow-md text-center">
+                            Ready for Pickup!
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

@@ -19,6 +19,24 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.tsx?v=20251123"></script>
+    <script>
+      // Force service worker update and unregister old ones
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(registrations => {
+          registrations.forEach(registration => {
+            // Unregister ALL old service workers to force fresh start
+            registration.unregister();
+            console.log('[SW] Unregistered old service worker');
+          });
+          // Register the new service worker
+          setTimeout(() => {
+            navigator.serviceWorker.register('/sw.js?v=10').then(() => {
+              console.log('[SW] Registered new service worker v10');
+            });
+          }, 100);
+        });
+      }
+    </script>
   </body>
 </html>

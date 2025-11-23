@@ -188,52 +188,31 @@ export default function TeacherDashboard() {
   return (
     <div className="min-h-screen bg-gradient-bg">
       {/* Modern Gradient Header */}
-      <div className="bg-gradient-secondary border-b shadow-lg">
-        <div className="max-w-6xl mx-auto p-6">
-          <div className="flex justify-between items-center">
-            <div className="space-y-2">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-white/20 backdrop-blur-sm rounded-lg">
-                  <GraduationCap className="h-6 w-6 text-white" />
-                </div>
-                <div>
-                  <h1 className="text-3xl font-bold text-white">Teacher Dashboard</h1>
-                  <p className="text-white/80">Welcome back, {currentTeacher.name}</p>
-                </div>
-              </div>
+      <div className="max-w-6xl mx-auto p-4">
+        <div className="bg-gradient-to-br from-pink-500 via-purple-500 to-blue-500 rounded-3xl p-6 text-white shadow-lg">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="text-sm font-medium opacity-90 mb-1">
+                {isConnected
+                  ? (isAuthenticated ? '🟢 Live' : '🟡 Connecting...')
+                  : (isReconnecting ? `🟡 Reconnecting... (${connectionAttempts}/${maxReconnectAttempts})` : '🔴 Offline')}
+              </p>
+              <h1 className="text-3xl font-bold mb-1">
+                Hi, {currentTeacher.name.split(' ')[0]} 👋
+              </h1>
+              <p className="text-sm opacity-90">
+                Manage school dismissals
+              </p>
             </div>
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2 bg-white/20 backdrop-blur-sm rounded-full px-4 py-2">
-                <div className={`w-3 h-3 rounded-full animate-pulse ${isConnected ? 'bg-green-400' : 'bg-red-400'}`}></div>
-                <span className="text-sm text-white/90">
-                  {isConnected
-                    ? isAuthenticated
-                      ? 'Live Updates'
-                      : 'Connecting...'
-                    : isReconnecting
-                      ? `Reconnecting... (${connectionAttempts}/${maxReconnectAttempts})`
-                      : 'Disconnected'}
-                </span>
-                {!isConnected && !isReconnecting && (
-                  <button 
-                    onClick={reconnect}
-                    className="text-xs text-white/80 hover:text-white underline ml-2"
-                    disabled={isReconnecting}
-                  >
-                    Retry
-                  </button>
-                )}
-              </div>
-              <Button
-                variant="outline"
-                onClick={handleLogout}
-                className="bg-white/10 border-white/30 text-white hover:bg-white/20 backdrop-blur-sm"
-                data-testid="button-logout"
-              >
-                <LogOutIcon className="w-4 h-4 mr-2" />
-                Logout
-              </Button>
-            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleLogout}
+              data-testid="button-logout"
+              className="bg-white/20 hover:bg-white/30 text-white border-0 rounded-full w-10 h-10"
+            >
+              <LogOutIcon className="w-5 h-5" />
+            </Button>
           </div>
         </div>
       </div>

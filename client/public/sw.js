@@ -1,5 +1,5 @@
 // Service Worker for Push Notifications and PWA with Auto-Update
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v11';
 const CACHE_NAME = `dismissify-${CACHE_VERSION}`;
 const STATIC_CACHE = `dismissify-static-${CACHE_VERSION}`;
 const DYNAMIC_CACHE = `dismissify-dynamic-${CACHE_VERSION}`;
@@ -63,9 +63,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network First strategy for HTML, JS, CSS (always get latest)
+  // NEVER cache HTML - always fetch fresh
+  if (request.destination === 'document') {
+    event.respondWith(
+      fetch(request).catch(() => caches.match('/offline.html'))
+    );
+    return;
+  }
+
+  // Network First for JS, CSS - always get latest
   if (
-    request.destination === 'document' ||
     request.destination === 'script' ||
     request.destination === 'style' ||
     url.pathname.startsWith('/assets/')
@@ -82,15 +89,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => {
           // Fallback to cache if offline
-          return caches.match(request).then((cachedResponse) => {
-            if (cachedResponse) {
-              return cachedResponse;
-            }
-            // If it's a document and we're offline, show offline page
-            if (request.destination === 'document') {
-              return caches.match('/offline.html');
-            }
-          });
+          return caches.match(request);
         })
     );
     return;

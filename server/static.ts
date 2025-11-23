@@ -30,14 +30,12 @@ export function serveStatic(app: Express) {
     maxAge: 0, // Don't cache in development/testing
     etag: true,
     lastModified: true,
-    setHeaders: (res, path) => {
-      // Don't cache HTML files
-      if (path.endsWith('.html')) {
+    setHeaders: (res, filepath) => {
+      // NEVER cache HTML, JS, CSS, or service worker - always get fresh
+      if (filepath.endsWith('.html') || filepath.endsWith('.js') || filepath.endsWith('.css') || filepath.endsWith('sw.js')) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      }
-      // Short cache for JS/CSS to allow updates
-      else if (path.endsWith('.js') || path.endsWith('.css')) {
-        res.setHeader('Cache-Control', 'public, max-age=300'); // 5 minutes
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
       }
     }
   }));
@@ -58,7 +56,10 @@ export function serveStatic(app: Express) {
       return next();
     }
 
-    // For client-side routes, serve index.html
+    // For client-side routes, serve index.html with no-cache headers
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.sendFile(path.resolve(distPath, "index.html"));
   });
 }
