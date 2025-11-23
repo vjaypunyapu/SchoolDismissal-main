@@ -444,6 +444,134 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Delete child - admin only
+  app.delete("/api/children/:childId", async (req, res) => {
+    try {
+      // Check if user is authenticated as admin
+      if (!req.session?.userId || !req.session?.isAdmin) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      const { childId } = req.params;
+
+      // Delete the child
+      const success = await storage.deleteChild(childId);
+
+      if (!success) {
+        return res.status(404).json({ error: "Child not found" });
+      }
+
+      res.json({ message: "Child deregistered successfully" });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Parent management routes - admin only
+  // Get all parents with their children
+  app.get("/api/admin/parents", async (req, res) => {
+    try {
+      // Check if user is authenticated as admin
+      if (!req.session?.userId || !req.session?.isAdmin) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      const parentsWithChildren = await storage.getAllParentsWithChildren();
+      res.json(parentsWithChildren);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Delete parent - admin only
+  app.delete("/api/parents/:parentId", async (req, res) => {
+    try {
+      // Check if user is authenticated as admin
+      if (!req.session?.userId || !req.session?.isAdmin) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      const { parentId } = req.params;
+
+      // Delete the parent
+      const success = await storage.deleteParent(parentId);
+
+      if (!success) {
+        return res.status(404).json({ error: "Parent not found" });
+      }
+
+      res.json({ message: "Parent deregistered successfully" });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Transfer parent to a new school - admin only
+  app.post("/api/parents/:parentId/transfer", async (req, res) => {
+    try {
+      // Check if user is authenticated as admin
+      if (!req.session?.userId || !req.session?.isAdmin) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      const { parentId } = req.params;
+      const { newSchoolId } = req.body;
+
+      if (!newSchoolId) {
+        return res.status(400).json({ error: "newSchoolId is required" });
+      }
+
+      // Transfer the parent and all their children to the new school
+      const success = await storage.transferParentToSchool(parentId, newSchoolId);
+
+      if (!success) {
+        return res.status(500).json({ error: "Failed to transfer parent" });
+      }
+
+      res.json({ message: "Parent transferred successfully" });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Resend activation email to parent - admin only
+  app.post("/api/parents/:parentId/resend-activation", async (req, res) => {
+    try {
+      // Check if user is authenticated as admin
+      if (!req.session?.userId || !req.session?.isAdmin) {
+        return res.status(403).json({ error: "Admin access required" });
+      }
+
+      const { parentId } = req.params;
+
+      // Get parent
+      const parent = await storage.getParent(parentId);
+      if (!parent) {
+        return res.status(404).json({ error: "Parent not found" });
+      }
+
+      // Generate new activation token
+      const activationToken = generateActivationToken();
+
+      // Update parent with new token
+      await storage.updateParent(parentId, { activationToken });
+
+      // Send activation email
+      const activationUrl = `${config.appUrl}/activate/parent/${activationToken}`;
+      console.log(`[resend activation] Activation URL for ${parent.email}: ${activationUrl}`);
+
+      const emailSent = await sendActivationEmail(parent.email, parent.name, activationToken, 'parent');
+
+      if (emailSent) {
+        res.json({ message: "Activation email sent successfully", activationUrl });
+      } else {
+        res.status(500).json({ error: "Failed to send activation email", activationUrl });
+      }
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
   // Authorized pickup person routes
   app.get("/api/authorized-pickup/:parentId", async (req, res) => {
     try {
@@ -942,6 +1070,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         maxAge: 24 * 60 * 60 * 1000, // 24 hours
         signed: true,
       });
+
+      // ALSO set express-session for compatibility with new endpoints
+      req.session.userId = admin.id;
+      req.session.isAdmin = true;
 
       // Return admin info without sessionId (cookie handles authentication)
       res.json({

@@ -66,6 +66,9 @@ export interface IStorage {
   getParentByActivationToken(token: string): Promise<Parent | undefined>;
   createParent(parent: InsertParent): Promise<Parent>;
   updateParent(id: string, updates: Partial<InsertParent>): Promise<Parent | undefined>;
+  deleteParent(id: string): Promise<boolean>;
+  transferParentToSchool(parentId: string, newSchoolId: string): Promise<boolean>;
+  getAllParentsWithChildren(): Promise<Array<Parent & { children: Child[] }>>;
 
   // Teacher methods
   getTeacher(id: string): Promise<Teacher | undefined>;
@@ -82,6 +85,7 @@ export interface IStorage {
   getChildByNameAndParent(name: string, parentId: string): Promise<Child | undefined>;
   getAllChildren(): Promise<Child[]>;
   createChild(child: InsertChild): Promise<Child>;
+  deleteChild(id: string): Promise<boolean>;
 
   // Check-in event methods
   getCheckInEvent(id: string): Promise<CheckInEvent | undefined>;
@@ -244,6 +248,64 @@ export class PostgresStorage implements IStorage {
     return parent;
   }
 
+  async deleteParent(id: string): Promise<boolean> {
+    // Check if parent has any children
+    const children = await this.db
+      .select()
+      .from(schema.children)
+      .where(eq(schema.children.parentId, id));
+
+    if (children.length > 0) {
+      throw new Error("Cannot delete parent with existing children. Please delete or transfer children first.");
+    }
+
+    const result = await this.db
+      .delete(schema.parents)
+      .where(eq(schema.parents.id, id));
+
+    return result.rowCount !== null && result.rowCount > 0;
+  }
+
+  async transferParentToSchool(parentId: string, newSchoolId: string): Promise<boolean> {
+    // Verify the parent exists
+    const parent = await this.getParent(parentId);
+    if (!parent) {
+      throw new Error("Parent not found");
+    }
+
+    // Verify the school exists
+    const school = await this.getSchool(newSchoolId);
+    if (!school) {
+      throw new Error("School not found");
+    }
+
+    // Transfer all children to the new school
+    const result = await this.db
+      .update(schema.children)
+      .set({ schoolId: newSchoolId })
+      .where(eq(schema.children.parentId, parentId));
+
+    return result.rowCount !== null && result.rowCount >= 0;
+  }
+
+  async getAllParentsWithChildren(): Promise<Array<Parent & { children: Child[] }>> {
+    const parents = await this.db
+      .select()
+      .from(schema.parents);
+
+    const parentsWithChildren = await Promise.all(
+      parents.map(async (parent) => {
+        const children = await this.getChildrenByParent(parent.id);
+        return {
+          ...parent,
+          children,
+        };
+      })
+    );
+
+    return parentsWithChildren;
+  }
+
   async getTeacher(id: string): Promise<Teacher | undefined> {
     const [teacher] = await this.db
       .select()
@@ -364,6 +426,13 @@ export class PostgresStorage implements IStorage {
       .values(insertChild)
       .returning();
     return child;
+  }
+
+  async deleteChild(id: string): Promise<boolean> {
+    const result = await this.db
+      .delete(schema.children)
+      .where(eq(schema.children.id, id));
+    return result.rowCount !== null && result.rowCount > 0;
   }
 
   async getCheckInEvent(id: string): Promise<CheckInEvent | undefined> {
@@ -1335,6 +1404,61 @@ export class MemStorage implements IStorage {
     return updated;
   }
 
+  async deleteParent(id: string): Promise<boolean> {
+    // Check if parent has any children
+    const children = Array.from(this.children.values()).filter(
+      (child) => child.parentId === id
+    );
+
+    if (children.length > 0) {
+      throw new Error("Cannot delete parent with existing children. Please delete or transfer children first.");
+    }
+
+    return this.parents.delete(id);
+  }
+
+  async transferParentToSchool(parentId: string, newSchoolId: string): Promise<boolean> {
+    // Verify the parent exists
+    const parent = await this.getParent(parentId);
+    if (!parent) {
+      throw new Error("Parent not found");
+    }
+
+    // Verify the school exists
+    const school = await this.getSchool(newSchoolId);
+    if (!school) {
+      throw new Error("School not found");
+    }
+
+    // Transfer all children to the new school
+    const children = Array.from(this.children.values()).filter(
+      (child) => child.parentId === parentId
+    );
+
+    for (const child of children) {
+      const updated = { ...child, schoolId: newSchoolId };
+      this.children.set(child.id, updated);
+    }
+
+    return true;
+  }
+
+  async getAllParentsWithChildren(): Promise<Array<Parent & { children: Child[] }>> {
+    const parents = Array.from(this.parents.values());
+
+    const parentsWithChildren = await Promise.all(
+      parents.map(async (parent) => {
+        const children = await this.getChildrenByParent(parent.id);
+        return {
+          ...parent,
+          children,
+        };
+      })
+    );
+
+    return parentsWithChildren;
+  }
+
   // Teacher methods
   async getTeacher(id: string): Promise<Teacher | undefined> {
     return this.teachers.get(id);
@@ -1401,6 +1525,10 @@ export class MemStorage implements IStorage {
     const child: Child = { ...insertChild, id };
     this.children.set(id, child);
     return child;
+  }
+
+  async deleteChild(id: string): Promise<boolean> {
+    return this.children.delete(id);
   }
 
   // Check-in event methods

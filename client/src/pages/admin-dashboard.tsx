@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useLocation } from "wouter";
-import { LogOut, BarChart3, History, Users, Clock, TrendingUp, Shield, Database, Activity, Megaphone, Plus, Trash2, Edit, Power, MapPin, Radio, Settings, Building, Menu, Building2 } from "lucide-react";
+import { LogOut, BarChart3, History, Users, Clock, TrendingUp, Shield, Database, Activity, Megaphone, Plus, Trash2, Edit, Power, MapPin, Radio, Settings, Building, Menu, Building2, Mail } from "lucide-react";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -230,6 +230,7 @@ function AdminDashboard() {
                     {activeTab === "history" && "Dismissal History"}
                     {activeTab === "announcements" && "Announcements"}
                     {activeTab === "pickup-zones" && "Pickup Zones"}
+                    {activeTab === "parents" && "Parents"}
                     {activeTab === "settings" && "Settings"}
                     {activeTab === "counties" && "Counties"}
                   </span>
@@ -278,6 +279,14 @@ function AdminDashboard() {
                     <span>Pickup Zones</span>
                   </Button>
                   <Button
+                    variant={activeTab === "parents" ? "default" : "ghost"}
+                    className="justify-start gap-3 h-12"
+                    onClick={() => { setActiveTab("parents"); setMobileMenuOpen(false); }}
+                  >
+                    <Users className="h-5 w-5" />
+                    <span>Parents</span>
+                  </Button>
+                  <Button
                     variant={activeTab === "settings" ? "default" : "ghost"}
                     className="justify-start gap-3 h-12"
                     onClick={() => { setActiveTab("settings"); setMobileMenuOpen(false); }}
@@ -300,7 +309,7 @@ function AdminDashboard() {
 
           {/* Desktop: Traditional Tabs */}
           <div className="hidden md:block bg-white dark:bg-gray-800 rounded-xl p-2 shadow-lg">
-            <TabsList className="grid grid-cols-7 gap-2 bg-transparent">
+            <TabsList className="grid grid-cols-8 gap-2 bg-transparent">
               <TabsTrigger
                 value="overview"
                 data-testid="tab-overview"
@@ -340,6 +349,14 @@ function AdminDashboard() {
               >
                 <MapPin className="h-4 w-4 mr-2" />
                 Pickup Zones
+              </TabsTrigger>
+              <TabsTrigger
+                value="parents"
+                data-testid="tab-parents"
+                className="px-6 py-3 font-medium data-[state=active]:bg-gradient-primary data-[state=active]:text-white"
+              >
+                <Users className="h-4 w-4 mr-2" />
+                Parents
               </TabsTrigger>
               <TabsTrigger
                 value="settings"
@@ -771,9 +788,420 @@ function AdminDashboard() {
           <TabsContent value="counties" className="space-y-6">
             <CountyManagement />
           </TabsContent>
+
+          <TabsContent value="parents" className="space-y-6">
+            <ParentManagement />
+          </TabsContent>
         </Tabs>
       </div>
     </div>
+  );
+}
+
+function ParentManagement() {
+  const [transferDialogOpen, setTransferDialogOpen] = useState(false);
+  const [selectedParent, setSelectedParent] = useState<any>(null);
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string>("");
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [parentToDelete, setParentToDelete] = useState<any>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterSchoolId, setFilterSchoolId] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<"name" | "email" | "children">("name");
+  const { toast } = useToast();
+
+  const { data: parents, isLoading: parentsLoading } = useQuery({
+    queryKey: ["/api/admin/parents"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/parents", {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Failed to fetch parents");
+      return response.json();
+    },
+  });
+
+  const { data: schools } = useQuery({
+    queryKey: ["/api/schools"],
+    queryFn: async () => {
+      const response = await fetch("/api/schools", {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("Failed to fetch schools");
+      return response.json();
+    },
+  });
+
+  const deleteParentMutation = useMutation({
+    mutationFn: async (parentId: string) => {
+      const response = await fetch(`/api/parents/${parentId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to delete parent");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/parents"] });
+      toast({ title: "Parent deregistered successfully" });
+      setDeleteConfirmOpen(false);
+      setParentToDelete(null);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error deleting parent",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const transferParentMutation = useMutation({
+    mutationFn: async ({ parentId, newSchoolId }: { parentId: string; newSchoolId: string }) => {
+      const response = await fetch(`/api/parents/${parentId}/transfer`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ newSchoolId }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to transfer parent");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/parents"] });
+      toast({ title: "Parent transferred successfully" });
+      setTransferDialogOpen(false);
+      setSelectedParent(null);
+      setSelectedSchoolId("");
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error transferring parent",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const resendActivationMutation = useMutation({
+    mutationFn: async (parentId: string) => {
+      const response = await fetch(`/api/parents/${parentId}/resend-activation`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to resend activation email");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Activation email sent successfully" });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error sending activation email",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleDeleteClick = (parent: any) => {
+    setParentToDelete(parent);
+    setDeleteConfirmOpen(true);
+  };
+
+  const handleTransferClick = (parent: any) => {
+    setSelectedParent(parent);
+    setTransferDialogOpen(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (parentToDelete) {
+      deleteParentMutation.mutate(parentToDelete.id);
+    }
+  };
+
+  const handleConfirmTransfer = () => {
+    if (selectedParent && selectedSchoolId) {
+      transferParentMutation.mutate({
+        parentId: selectedParent.id,
+        newSchoolId: selectedSchoolId,
+      });
+    }
+  };
+
+  if (parentsLoading) {
+    return (
+      <div className="text-center py-12">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+        <div className="text-lg font-medium text-gray-600 dark:text-gray-400">Loading parents...</div>
+      </div>
+    );
+  }
+
+  // Filter, search, and sort parents
+  const filteredAndSortedParents = parents
+    ? parents
+        .filter((parent: any) => {
+          // Search filter
+          const searchLower = searchQuery.toLowerCase();
+          const matchesSearch =
+            parent.name.toLowerCase().includes(searchLower) ||
+            parent.email.toLowerCase().includes(searchLower);
+
+          // School filter
+          if (filterSchoolId === "all") return matchesSearch;
+
+          const parentSchools = parent.children
+            ?.map((child: any) => child.schoolId)
+            .filter((id: string, index: number, arr: string[]) => arr.indexOf(id) === index) || [];
+
+          return matchesSearch && parentSchools.includes(filterSchoolId);
+        })
+        .sort((a: any, b: any) => {
+          if (sortBy === "name") {
+            return a.name.localeCompare(b.name);
+          } else if (sortBy === "email") {
+            return a.email.localeCompare(b.email);
+          } else {
+            return (b.children?.length || 0) - (a.children?.length || 0);
+          }
+        })
+    : [];
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Users className="h-5 w-5" />
+          Parent Management
+        </CardTitle>
+        <CardDescription>
+          View, deregister, and transfer parents between schools
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {!parents || parents.length === 0 ? (
+          <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+            No parents registered yet
+          </div>
+        ) : (
+          <>
+            {/* Search, Filter, and Sort Controls */}
+            <div className="flex flex-col md:flex-row gap-4 mb-4">
+              <div className="flex-1">
+                <Input
+                  placeholder="Search by name or email..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+              <Select value={filterSchoolId} onValueChange={setFilterSchoolId}>
+                <SelectTrigger className="w-full md:w-[200px]">
+                  <SelectValue placeholder="Filter by school" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Schools</SelectItem>
+                  {schools?.map((school: any) => (
+                    <SelectItem key={school.id} value={school.id}>
+                      {school.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select value={sortBy} onValueChange={(value) => setSortBy(value as "name" | "email" | "children")}>
+                <SelectTrigger className="w-full md:w-[180px]">
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="name">Sort by Name</SelectItem>
+                  <SelectItem value="email">Sort by Email</SelectItem>
+                  <SelectItem value="children">Sort by Children</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Results count */}
+            <div className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+              Showing {filteredAndSortedParents.length} of {parents.length} parent{parents.length !== 1 ? "s" : ""}
+            </div>
+
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Parent Name</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Children</TableHead>
+                    <TableHead>School(s)</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredAndSortedParents.map((parent: any) => {
+                  const childrenSchools = parent.children
+                    ?.map((child: any) => child.schoolId)
+                    .filter((id: string, index: number, arr: string[]) => arr.indexOf(id) === index);
+
+                  return (
+                    <TableRow key={parent.id}>
+                      <TableCell className="font-medium">{parent.name}</TableCell>
+                      <TableCell>{parent.email}</TableCell>
+                      <TableCell>
+                        {parent.children?.length || 0} {parent.children?.length === 1 ? "child" : "children"}
+                      </TableCell>
+                      <TableCell>
+                        {parent.children?.length > 0 ? (
+                          <div className="flex flex-col gap-1">
+                            {childrenSchools?.map((schoolId: string) => {
+                              const school = schools?.find((s: any) => s.id === schoolId);
+                              return (
+                                <Badge key={schoolId} variant="outline">
+                                  {school?.name || schoolId}
+                                </Badge>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="text-gray-400">No children</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={parent.isActive ? "default" : "secondary"}>
+                          {parent.isActive ? "Active" : "Inactive"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleTransferClick(parent)}
+                            disabled={!parent.children || parent.children.length === 0}
+                          >
+                            <Building className="h-4 w-4 mr-1" />
+                            Transfer
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => resendActivationMutation.mutate(parent.id)}
+                            disabled={parent.isActive || resendActivationMutation.isPending}
+                          >
+                            <Mail className="h-4 w-4 mr-1" />
+                            Resend Email
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleDeleteClick(parent)}
+                          >
+                            <Trash2 className="h-4 w-4 mr-1" />
+                            Delete
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+          </>
+        )}
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Confirm Parent Deletion</DialogTitle>
+            </DialogHeader>
+            <div className="py-4">
+              {parentToDelete?.children?.length > 0 ? (
+                <div className="text-red-600 dark:text-red-400">
+                  <p className="font-semibold mb-2">Cannot delete parent with children!</p>
+                  <p>This parent has {parentToDelete.children.length} {parentToDelete.children.length === 1 ? "child" : "children"}.</p>
+                  <p className="mt-2">Please delete or transfer their children first.</p>
+                </div>
+              ) : (
+                <p>
+                  Are you sure you want to deregister <strong>{parentToDelete?.name}</strong>?
+                  This action cannot be undone.
+                </p>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setDeleteConfirmOpen(false)}>
+                Cancel
+              </Button>
+              {(!parentToDelete?.children || parentToDelete.children.length === 0) && (
+                <Button
+                  variant="destructive"
+                  onClick={handleConfirmDelete}
+                  disabled={deleteParentMutation.isPending}
+                >
+                  {deleteParentMutation.isPending ? "Deleting..." : "Delete Parent"}
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Transfer Dialog */}
+        <Dialog open={transferDialogOpen} onOpenChange={setTransferDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Transfer Parent to New School</DialogTitle>
+            </DialogHeader>
+            <div className="py-4">
+              <p className="mb-4">
+                Transfer <strong>{selectedParent?.name}</strong> and all their children to a new school.
+              </p>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Select New School</label>
+                <Select value={selectedSchoolId} onValueChange={setSelectedSchoolId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a school" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {schools?.map((school: any) => (
+                      <SelectItem key={school.id} value={school.id}>
+                        {school.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {selectedParent?.children?.length > 0 && (
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">
+                    This will transfer {selectedParent.children.length} {selectedParent.children.length === 1 ? "child" : "children"} to the new school.
+                  </p>
+                )}
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setTransferDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={handleConfirmTransfer}
+                disabled={!selectedSchoolId || transferParentMutation.isPending}
+              >
+                {transferParentMutation.isPending ? "Transferring..." : "Transfer"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -1235,7 +1663,7 @@ function PickupZonesManagement() {
     <div className="space-y-6">
       <Card className="card-elevated">
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div>
               <CardTitle className="flex items-center gap-2">
                 <MapPin className="h-5 w-5" />
@@ -1245,7 +1673,7 @@ function PickupZonesManagement() {
             </div>
             <Dialog open={dialogOpen} onOpenChange={handleDialogClose}>
               <DialogTrigger asChild>
-                <Button className="bg-gradient-primary" data-testid="button-create-zone">
+                <Button className="bg-gradient-primary w-full md:w-auto" data-testid="button-create-zone">
                   <Plus className="h-4 w-4 mr-2" />
                   New Pickup Zone
                 </Button>
