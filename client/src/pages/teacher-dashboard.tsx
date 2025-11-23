@@ -187,12 +187,12 @@ export default function TeacherDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-bg">
-      {/* Modern Gradient Header */}
-      <div className="max-w-6xl mx-auto p-4">
-        <div className="bg-gradient-to-br from-pink-500 via-purple-500 to-blue-500 rounded-3xl p-6 text-white shadow-lg">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-sm font-medium opacity-90 mb-1">
+      {/* Full-width Header with gradient background and rounded bottom edges */}
+      <div className="bg-gradient-to-br from-pink-500 via-purple-500 to-blue-500 text-white shadow-lg pb-8 pt-8 px-4 rounded-b-[2rem]">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex justify-between items-start mb-6">
+            <div className="flex-1">
+              <p className="text-sm font-medium opacity-90 mb-2">
                 {isConnected
                   ? (isAuthenticated ? '🟢 Live' : '🟡 Connecting...')
                   : (isReconnecting ? `🟡 Reconnecting... (${connectionAttempts}/${maxReconnectAttempts})` : '🔴 Offline')}
@@ -217,6 +217,7 @@ export default function TeacherDashboard() {
         </div>
       </div>
 
+      {/* Main content area */}
       <div className="max-w-6xl mx-auto p-6">
 
         {/* Quick Stats Cards */}

@@ -537,12 +537,12 @@ export default function ParentDashboard() {
 
   return (
     <div className="min-h-screen bg-gradient-bg">
-      <div className="max-w-2xl mx-auto p-4 space-y-4">
-        {/* Header with gradient background */}
-        <div className="bg-gradient-to-br from-pink-500 via-purple-500 to-blue-500 rounded-3xl p-6 text-white shadow-lg">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="text-sm font-medium opacity-90 mb-1">
+      {/* Full-width Header with gradient background and rounded bottom edges */}
+      <div className="bg-gradient-to-br from-pink-500 via-purple-500 to-blue-500 text-white shadow-lg pb-8 pt-8 px-4 rounded-b-[2rem]">
+        <div className="max-w-2xl mx-auto">
+          <div className="flex justify-between items-start mb-6">
+            <div className="flex-1">
+              <p className="text-sm font-medium opacity-90 mb-2">
                 {isConnected ? '🟢 Live' : isReconnecting ? '🟡 Reconnecting...' : '🔴 Offline'}
               </p>
               <h1 className="text-3xl font-bold mb-1">
@@ -563,6 +563,10 @@ export default function ParentDashboard() {
             </Button>
           </div>
         </div>
+      </div>
+
+      {/* Main content area */}
+      <div className="max-w-2xl mx-auto p-4 space-y-4">
 
         {/* PRIMARY CHECK-IN ACTION - Always show all children */}
         {(() => {
@@ -575,6 +579,9 @@ export default function ParentDashboard() {
 
           return (
             <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 shadow-md">
+              {/* "My Children" heading */}
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4">My Children</h2>
+
               {/* Bulk Check-in Button - only show if there are kids to check in */}
               {availableForCheckIn.length > 1 && (
                 <Button
