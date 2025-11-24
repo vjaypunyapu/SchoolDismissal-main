@@ -260,6 +260,7 @@ export default function ParentDashboard() {
     defaultValues: {
       name: "",
       carNumber: "",
+      schoolId: "",
     },
   });
 
@@ -761,6 +762,30 @@ export default function ParentDashboard() {
                           className="bg-gray-50 dark:bg-gray-700 border-gray-200 dark:border-gray-600"
                         />
                       </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="schoolId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="text-sm font-medium text-gray-700 dark:text-gray-300">School</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger className="bg-gray-50 dark:bg-gray-700 border-gray-200 dark:border-gray-600" data-testid="select-school">
+                            <SelectValue placeholder="Select a school" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {schoolsQuery.data?.map((school) => (
+                            <SelectItem key={school.id} value={school.id}>
+                              {school.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <FormMessage />
                     </FormItem>
                   )}

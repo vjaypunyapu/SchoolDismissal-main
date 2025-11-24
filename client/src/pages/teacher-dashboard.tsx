@@ -220,130 +220,49 @@ export default function TeacherDashboard() {
       {/* Main content area */}
       <div className="max-w-6xl mx-auto p-6">
 
-        {/* Quick Stats Cards */}
-        <div className="mb-8">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-4 flex items-center gap-2">
-            <div className="p-1.5 bg-gradient-primary rounded-lg">
-              <Users className="h-4 w-4 text-white" />
+        {/* Status Summary Badges */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 -mt-12 mb-8">
+          {/* Checked-in Badge */}
+          <div className="bg-white rounded-xl shadow-lg p-6 border-t-4 border-blue-500 hover:shadow-xl transition-shadow">
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Checked-in</div>
+              <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                <UserIcon className="w-5 h-5 text-blue-600" />
+              </div>
             </div>
-            Quick Stats
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Card className="card-elevated transition-all duration-300 hover:scale-[1.02]">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Registered</p>
-                    <p className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-1" data-testid="text-total-children">
-                      {statsQuery.data?.totalChildren ?? "-"}
-                    </p>
-                  </div>
-                  <div className="p-3 bg-gradient-primary rounded-xl">
-                    <UserIcon className="w-6 h-6 text-white" />
-                  </div>
-                </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-3 flex items-center gap-1">
-                  <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
-                  Children registered for kiss & ride
-                </p>
-              </CardContent>
-            </Card>
-            
-            <Card className="card-elevated transition-all duration-300 hover:scale-[1.02]">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Parents Online</p>
-                    <p className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-1" data-testid="text-total-parents">
-                      {liveOnlineParents ?? statsQuery.data?.onlineParents ?? "-"}
-                    </p>
-                  </div>
-                  <div className="p-3 bg-gradient-primary rounded-xl">
-                    <CarIcon className="w-6 h-6 text-white" />
-                  </div>
-                </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-3 flex items-center gap-1">
-                  <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                  Connected parents waiting in the car line
-                </p>
-              </CardContent>
-            </Card>
-            
-            <Card className="card-elevated transition-all duration-300 hover:scale-[1.02]">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Currently Waiting</p>
-                    <p className="text-3xl font-bold text-gray-900 dark:text-gray-100 mt-1" data-testid="text-checked-in-count">
-                      {activeCheckInsQuery.data?.length ?? "-"}
-                    </p>
-                  </div>
-                  <div className="p-3 bg-gradient-secondary rounded-xl">
-                    <Clock className="w-6 h-6 text-white" />
-                  </div>
-                </div>
-                <p className="text-sm text-gray-500 dark:text-gray-400 mt-3 flex items-center gap-1">
-                  <div className="w-2 h-2 bg-orange-500 rounded-full"></div>
-                  Students checked in for pickup
-                </p>
-              </CardContent>
-            </Card>
+            <div className="text-5xl font-bold text-gray-800">
+              {activeCheckInsQuery.data?.filter(c => !c.dismissedAt).length ?? 0}
+            </div>
+            <p className="text-sm text-gray-500 mt-2">Students waiting for pickup</p>
           </div>
-        </div>
 
-        {/* QR Code Scanner */}
-        <div className="mb-8">
-          <Card className="card-elevated border-2 border-accent/20">
-            <CardHeader className="bg-gradient-to-r from-accent/10 to-accent/5 rounded-t-lg">
-              <CardTitle className="flex items-center text-xl">
-                <div className="p-2 bg-accent rounded-lg mr-3">
-                  <ScanLine className="w-5 h-5 text-white" />
-                </div>
-                QR Code Check-In
-              </CardTitle>
-              <CardDescription className="text-base">
-                Scan or enter a child's QR code for quick check-in
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <form onSubmit={handleQRCheckIn} className="flex gap-3">
-                <div className="flex-1 relative">
-                  <QrCode className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                  <Input
-                    type="text"
-                    placeholder="Enter QR code data (e.g., SCHOOL_CHECKIN:...)"
-                    value={qrCodeInput}
-                    onChange={(e) => setQrCodeInput(e.target.value)}
-                    className="pl-10 h-12 text-base"
-                    data-testid="input-qr-code"
-                    disabled={qrCheckInMutation.isPending}
-                  />
-                </div>
-                <Button 
-                  type="submit"
-                  disabled={qrCheckInMutation.isPending || !qrCodeInput.trim()}
-                  className="h-12 px-8 bg-accent hover:bg-accent/90 text-white font-semibold"
-                  data-testid="button-qr-checkin"
-                >
-                  {qrCheckInMutation.isPending ? (
-                    <>
-                      <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
-                      Checking In...
-                    </>
-                  ) : (
-                    <>
-                      <CheckIcon className="h-5 w-5 mr-2" />
-                      Check In
-                    </>
-                  )}
-                </Button>
-              </form>
-              <p className="text-sm text-muted-foreground mt-3 flex items-center gap-2">
-                <div className="w-2 h-2 bg-accent rounded-full animate-pulse"></div>
-                Parents can display their child's QR code from their dashboard for quick check-in
-              </p>
-            </CardContent>
-          </Card>
+          {/* Released Badge */}
+          <div className="bg-white rounded-xl shadow-lg p-6 border-t-4 border-emerald-500 hover:shadow-xl transition-shadow">
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Released</div>
+              <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
+                <CheckIcon className="w-5 h-5 text-emerald-600" />
+              </div>
+            </div>
+            <div className="text-5xl font-bold text-gray-800">
+              {activeCheckInsQuery.data?.filter(c => c.dismissedAt !== null).length ?? 0}
+            </div>
+            <p className="text-sm text-gray-500 mt-2">Students dismissed today</p>
+          </div>
+
+          {/* Total Registered Badge */}
+          <div className="bg-white rounded-xl shadow-lg p-6 border-t-4 border-orange-500 hover:shadow-xl transition-shadow">
+            <div className="flex items-center justify-between mb-2">
+              <div className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Total Registered</div>
+              <div className="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center">
+                <GraduationCap className="w-5 h-5 text-orange-600" />
+              </div>
+            </div>
+            <div className="text-5xl font-bold text-gray-800">
+              {statsQuery.data?.totalChildren ?? 0}
+            </div>
+            <p className="text-sm text-gray-500 mt-2">Total students enrolled</p>
+          </div>
         </div>
 
         {/* Announcements */}
