@@ -102,7 +102,8 @@
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud secrets versions add VITE_GOOGLE_MAPS_API_KEY --data-file=-)",
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud run revisions list --service=school-dismissal --region=us-central1 --format=\"table(metadata.name,status.conditions[0].status,metadata.creationTimestamp)\" --limit=2)",
       "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud config list account --format=\"value(core.account)\")",
-      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud secrets list:*)"
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud secrets list:*)",
+      "Bash(/usr/local/share/google-cloud-sdk/bin/gcloud auth application-default login --no-launch-browser)"
     ],
     "deny": [],
     "ask": []
