@@ -90,6 +90,7 @@ export interface IStorage {
   // Check-in event methods
   getCheckInEvent(id: string): Promise<CheckInEvent | undefined>;
   getActiveCheckIns(): Promise<CheckInEvent[]>;
+  getAllCheckInEvents(): Promise<CheckInEvent[]>;
   getActiveCheckInByChild(childId: string): Promise<CheckInEvent | undefined>;
   getActiveCheckInsWithChildren(): Promise<Array<CheckInEvent & { child: Child }>>;
   createCheckInEvent(event: InsertCheckInEvent): Promise<CheckInEvent>;
@@ -448,6 +449,12 @@ export class PostgresStorage implements IStorage {
       .select()
       .from(schema.checkInEvents)
       .where(eq(schema.checkInEvents.status, "checked_in"));
+  }
+
+  async getAllCheckInEvents(): Promise<CheckInEvent[]> {
+    return this.db
+      .select()
+      .from(schema.checkInEvents);
   }
 
   async getActiveCheckInByChild(childId: string): Promise<CheckInEvent | undefined> {
@@ -1540,6 +1547,10 @@ export class MemStorage implements IStorage {
     return Array.from(this.checkInEvents.values()).filter(
       (event) => event.status === "checked_in",
     );
+  }
+
+  async getAllCheckInEvents(): Promise<CheckInEvent[]> {
+    return Array.from(this.checkInEvents.values());
   }
 
   async getActiveCheckInByChild(childId: string): Promise<CheckInEvent | undefined> {

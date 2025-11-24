@@ -895,6 +895,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get all check-ins (for counting dismissed)
+  app.get("/api/checkins/all", async (req, res) => {
+    try {
+      const allCheckIns = await storage.getAllCheckInEvents();
+      res.json(allCheckIns);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Get dismissed check-ins for today
+  app.get("/api/checkins/dismissed-today", async (req, res) => {
+    try {
+      const allCheckIns = await storage.getAllCheckInEvents();
+      const now = new Date();
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const startOfTomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+
+      const dismissedToday = allCheckIns.filter((checkIn: any) => {
+        if (!checkIn.dismissedAt) return false;
+        const dismissedDate = new Date(checkIn.dismissedAt);
+        return dismissedDate >= startOfToday && dismissedDate < startOfTomorrow;
+      });
+
+      res.json(dismissedToday);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
   // Get total number of registered children for kiss and ride
   app.get("/api/children/stats", async (req, res) => {
     try {

@@ -66,7 +66,7 @@ export default function TeacherDashboard() {
         toast({
           title: "🚗 New Check-In Alert",
           description: carNumber ? `${childName} has arrived in car ${carNumber}` : `${childName} has checked in`,
-          duration: 8000,
+          duration: 3000,
         });
         // Show browser notification if enabled
         if (notificationsEnabled && childName) {
@@ -75,12 +75,14 @@ export default function TeacherDashboard() {
       } else if (lastMessage.type === "child_dismissed") {
         // Refresh the check-ins list when a child is dismissed
         queryClient.invalidateQueries({ queryKey: ["/api/checkins/active"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/checkins/dismissed-today"] });
       } else if (lastMessage.type === "child_registered") {
         // Refresh stats when a new child is registered
         queryClient.invalidateQueries({ queryKey: ["/api/children/stats"] });
         toast({
           title: "New Registration",
           description: `${lastMessage.data.name} registered for kiss & ride`,
+          duration: 3000,
         });
 
       } else if (lastMessage.type === "parents_online_updated") {
@@ -108,6 +110,12 @@ export default function TeacherDashboard() {
     refetchInterval: 5000, // Refresh every 5 seconds as backup
   });
 
+  // Query check-ins dismissed today
+  const dismissedTodayQuery = useQuery<CheckInEvent[]>({
+    queryKey: ["/api/checkins/dismissed-today"],
+    refetchInterval: 5000, // Refresh every 5 seconds
+  });
+
   const statsQuery = useQuery<{ totalChildren: number; totalParents: number; onlineParents: number }>({
     queryKey: ["/api/children/stats"],
     refetchInterval: 30000, // Refresh every 30 seconds
@@ -127,19 +135,15 @@ export default function TeacherDashboard() {
     },
     onSuccess: (_, checkInId) => {
       queryClient.invalidateQueries({ queryKey: ["/api/checkins/active"] });
-      const checkIn = activeCheckInsQuery.data?.find(c => c.id === checkInId);
-      if (checkIn) {
-        toast({
-          title: "Student Released",
-          description: `${checkIn.child.name} has been marked as released.`,
-        });
-      }
+      queryClient.invalidateQueries({ queryKey: ["/api/checkins/dismissed-today"] });
+      // Don't show toast for releases - just update the UI silently
     },
     onError: (error) => {
       toast({
         title: "Release failed",
         description: error instanceof Error ? error.message : "An error occurred",
         variant: "destructive",
+        duration: 3000,
       });
     },
   });
@@ -157,6 +161,7 @@ export default function TeacherDashboard() {
       toast({
         title: "QR Check-In Successful!",
         description: `${data.child.name} has been checked in via QR code.`,
+        duration: 3000,
       });
     },
     onError: (error) => {
@@ -164,6 +169,7 @@ export default function TeacherDashboard() {
         title: "QR Check-In Failed",
         description: error instanceof Error ? error.message : "Invalid QR code",
         variant: "destructive",
+        duration: 3000,
       });
     },
   });
@@ -221,47 +227,56 @@ export default function TeacherDashboard() {
       <div className="max-w-6xl mx-auto p-6">
 
         {/* Status Summary Badges */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 -mt-12 mb-8">
+        <div className="flex gap-3 md:gap-6 -mt-12 mb-8">
           {/* Checked-in Badge */}
-          <div className="bg-white rounded-xl shadow-lg p-6 border-t-4 border-blue-500 hover:shadow-xl transition-shadow">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Checked-in</div>
-              <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                <UserIcon className="w-5 h-5 text-blue-600" />
+          <div className="flex-1 bg-white rounded-xl shadow-lg p-3 md:p-6 border-t-4 border-blue-500 hover:shadow-xl transition-shadow">
+            <div className="flex items-center justify-between mb-1 md:mb-2">
+              <div className="text-xs md:text-sm font-semibold text-gray-500 uppercase tracking-wide">Checked-in</div>
+              <div className="w-6 h-6 md:w-10 md:h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                <UserIcon className="w-3 h-3 md:w-5 md:h-5 text-blue-600" />
               </div>
             </div>
-            <div className="text-5xl font-bold text-gray-800">
-              {activeCheckInsQuery.data?.filter(c => !c.dismissedAt).length ?? 0}
+            <div className="text-2xl md:text-5xl font-bold text-gray-800">
+              {(() => {
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                return activeCheckInsQuery.data?.filter(c => {
+                  if (c.dismissedAt) return false;
+                  const checkInDate = new Date(c.checkedInAt);
+                  checkInDate.setHours(0, 0, 0, 0);
+                  return checkInDate.getTime() === today.getTime();
+                }).length ?? 0;
+              })()}
             </div>
-            <p className="text-sm text-gray-500 mt-2">Students waiting for pickup</p>
+            <p className="text-xs md:text-sm text-gray-500 mt-1 md:mt-2 hidden md:block">Students waiting for pickup</p>
           </div>
 
           {/* Released Badge */}
-          <div className="bg-white rounded-xl shadow-lg p-6 border-t-4 border-emerald-500 hover:shadow-xl transition-shadow">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Released</div>
-              <div className="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
-                <CheckIcon className="w-5 h-5 text-emerald-600" />
+          <div className="flex-1 bg-white rounded-xl shadow-lg p-3 md:p-6 border-t-4 border-emerald-500 hover:shadow-xl transition-shadow">
+            <div className="flex items-center justify-between mb-1 md:mb-2">
+              <div className="text-xs md:text-sm font-semibold text-gray-500 uppercase tracking-wide">Released</div>
+              <div className="w-6 h-6 md:w-10 md:h-10 bg-emerald-100 rounded-full flex items-center justify-center">
+                <CheckIcon className="w-3 h-3 md:w-5 md:h-5 text-emerald-600" />
               </div>
             </div>
-            <div className="text-5xl font-bold text-gray-800">
-              {activeCheckInsQuery.data?.filter(c => c.dismissedAt !== null).length ?? 0}
+            <div className="text-2xl md:text-5xl font-bold text-gray-800">
+              {dismissedTodayQuery.data?.length ?? 0}
             </div>
-            <p className="text-sm text-gray-500 mt-2">Students dismissed today</p>
+            <p className="text-xs md:text-sm text-gray-500 mt-1 md:mt-2 hidden md:block">Students dismissed today</p>
           </div>
 
           {/* Total Registered Badge */}
-          <div className="bg-white rounded-xl shadow-lg p-6 border-t-4 border-orange-500 hover:shadow-xl transition-shadow">
-            <div className="flex items-center justify-between mb-2">
-              <div className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Total Registered</div>
-              <div className="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center">
-                <GraduationCap className="w-5 h-5 text-orange-600" />
+          <div className="flex-1 bg-white rounded-xl shadow-lg p-3 md:p-6 border-t-4 border-orange-500 hover:shadow-xl transition-shadow">
+            <div className="flex items-center justify-between mb-1 md:mb-2">
+              <div className="text-xs md:text-sm font-semibold text-gray-500 uppercase tracking-wide">Total</div>
+              <div className="w-6 h-6 md:w-10 md:h-10 bg-orange-100 rounded-full flex items-center justify-center">
+                <GraduationCap className="w-3 h-3 md:w-5 md:h-5 text-orange-600" />
               </div>
             </div>
-            <div className="text-5xl font-bold text-gray-800">
+            <div className="text-2xl md:text-5xl font-bold text-gray-800">
               {statsQuery.data?.totalChildren ?? 0}
             </div>
-            <p className="text-sm text-gray-500 mt-2">Total students enrolled</p>
+            <p className="text-xs md:text-sm text-gray-500 mt-1 md:mt-2 hidden md:block">Total students enrolled</p>
           </div>
         </div>
 
