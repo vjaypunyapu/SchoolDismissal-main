@@ -90,49 +90,54 @@ export class LocationTrackingService {
   private onLocationUpdate?: (location: Location) => void;
   private onGeofenceEvent?: (event: { type: 'enter' | 'exit'; geofenceId?: string }) => void;
   private lastKnownGeofenceStatus: GeofenceStatus = { isInside: false };
-  
+
+  // Don't request permission automatically - let user decide when to enable
   constructor() {
-    this.requestPermission();
+    console.log("LocationTrackingService initialized (permission will be requested when user enables tracking)");
   }
-  
-  private async requestPermission(): Promise<boolean> {
+
+  private async requestPermission(showToast: boolean = false): Promise<boolean> {
     if (!navigator.geolocation) {
       console.log("Geolocation not supported by browser");
-      toast({
-        title: "Location Not Supported",
-        description: "Your browser doesn't support location services.",
-        variant: "destructive",
-      });
+      if (showToast) {
+        toast({
+          title: "Location Not Supported",
+          description: "Your browser doesn't support location services.",
+          variant: "destructive",
+        });
+      }
       return false;
     }
-    
+
     try {
       // Check if permissions API is available
       if ('permissions' in navigator) {
         const permission = await navigator.permissions.query({ name: 'geolocation' });
         console.log("Geolocation permission status:", permission.state);
-        
+
         if (permission.state === 'denied') {
-          toast({
-            title: "Location Permission Denied",
-            description: "Please enable location permissions in your browser settings.",
-            variant: "destructive",
-          });
+          if (showToast) {
+            toast({
+              title: "Location Permission Denied",
+              description: "Please enable location permissions in your browser settings to use location tracking.",
+              variant: "destructive",
+            });
+          }
           return false;
         }
       }
-      
+
       // Request permission by trying to get current position with more relaxed settings
       await new Promise((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(
           (position) => {
             console.log("Geolocation permission granted, position:", position.coords);
             resolve(position);
-          }, 
+          },
           (error) => {
             console.error("Geolocation permission error:", error);
             reject(error);
-          }, 
+          },
           {
             enableHighAccuracy: false,
             timeout: 15000, // Increased timeout
@@ -140,25 +145,27 @@ export class LocationTrackingService {
           }
         );
       });
-      
+
       console.log("Geolocation permission successfully granted");
       return true;
     } catch (error) {
       console.error("Geolocation error during permission request:", error);
-      const errorMessage = this.getLocationErrorMessage(error as GeolocationPositionError);
-      toast({
-        title: "Location Permission Required",
-        description: errorMessage,
-        variant: "destructive",
-      });
+      if (showToast) {
+        const errorMessage = this.getLocationErrorMessage(error as GeolocationPositionError);
+        toast({
+          title: "Location Permission Required",
+          description: errorMessage,
+          variant: "destructive",
+        });
+      }
       return false;
     }
   }
-  
+
   private getLocationErrorMessage(error: GeolocationPositionError): string {
     switch (error.code) {
       case error.PERMISSION_DENIED:
-        return "Location access denied. Please enable location permissions for geofencing to work.";
+        return "Location access denied. Please enable location permissions in your device/browser settings to use this optional feature.";
       case error.POSITION_UNAVAILABLE:
         return "Location information unavailable. Please check your GPS settings.";
       case error.TIMEOUT:
@@ -176,13 +183,18 @@ export class LocationTrackingService {
     return new Promise(async (resolve) => {
       if (!navigator.geolocation) {
         console.log("Geolocation not available");
+        toast({
+          title: "Location Not Supported",
+          description: "Your browser doesn't support location services.",
+          variant: "destructive",
+        });
         resolve(false);
         return;
       }
-      
-      // Check permissions first before starting tracking
+
+      // Check permissions first before starting tracking (with toast notifications)
       try {
-        const hasPermission = await this.requestPermission();
+        const hasPermission = await this.requestPermission(true);
         if (!hasPermission) {
           console.log("Permission denied for geolocation");
           resolve(false);

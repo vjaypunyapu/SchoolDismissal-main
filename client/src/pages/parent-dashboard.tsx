@@ -40,9 +40,9 @@ const childUpdateSchema = z.object({
 });
 
 const authorizedPickupSchema = z.object({
-  name: z.string().min(1, "Name is required"),
+  authorizedPersonEmail: z.string().email("Valid email is required"),
+  childId: z.string().min(1, "Child is required"),
   relationship: z.string().min(1, "Relationship is required"),
-  verificationCode: z.string().min(4, "Verification code must be at least 4 characters"),
 });
 
 type ChildForm = z.infer<typeof childSchema>;
@@ -64,6 +64,10 @@ export default function ParentDashboard() {
   const [qrCodeDialogOpen, setQrCodeDialogOpen] = useState(false);
   const [selectedChildForQR, setSelectedChildForQR] = useState<Child | null>(null);
   const [qrCodeData, setQrCodeData] = useState<{ qrCode: string; qrData: string } | null>(null);
+
+  // Authorized person search state
+  const [searchEmail, setSearchEmail] = useState("");
+  const [foundPerson, setFoundPerson] = useState<{ exists: boolean; name?: string; email?: string; isActive?: boolean } | null>(null);
 
   const lastKnownStatusRef = useRef(new Map<string, { status: string; dismissedAt?: string | null }>());
   const hasHydratedStatusesRef = useRef(false);
@@ -267,9 +271,9 @@ export default function ParentDashboard() {
   const authorizedPickupForm = useForm<AuthorizedPickupForm>({
     resolver: zodResolver(authorizedPickupSchema),
     defaultValues: {
-      name: "",
+      authorizedPersonEmail: "",
+      childId: "",
       relationship: "",
-      verificationCode: "",
     },
   });
 
@@ -409,9 +413,44 @@ export default function ParentDashboard() {
     }
   };
 
+  // Search for authorized person by email
+  const searchPersonMutation = useMutation({
+    mutationFn: async (email: string) => {
+      return await apiRequest(`/api/authorized-pickup/search-person?email=${encodeURIComponent(email)}`);
+    },
+    onSuccess: (data) => {
+      setFoundPerson(data);
+      if (!data.exists) {
+        toast({
+          title: "Not Found",
+          description: "No authorized person found with this email. They need to register first at /authorized-person/register",
+          variant: "destructive",
+        });
+      } else if (!data.isActive) {
+        toast({
+          title: "Account Not Activated",
+          description: `${data.name} has not activated their account yet. They need to check their email.`,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Found",
+          description: `Found ${data.name}. Select a child and enter relationship to authorize them.`,
+        });
+      }
+    },
+    onError: (error) => {
+      toast({
+        title: "Search failed",
+        description: error instanceof Error ? error.message : "An error occurred",
+        variant: "destructive",
+      });
+    },
+  });
+
   const addAuthorizedPickupMutation = useMutation({
     mutationFn: async (data: AuthorizedPickupForm) => {
-      return await apiRequest("/api/authorized-pickup", {
+      return await apiRequest("/api/authorized-pickup/add", {
         method: "POST",
         body: JSON.stringify({
           ...data,
@@ -422,9 +461,11 @@ export default function ParentDashboard() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/authorized-pickup/${params?.parentId}`] });
       authorizedPickupForm.reset();
+      setSearchEmail("");
+      setFoundPerson(null);
       toast({
         title: "Authorized person added",
-        description: "Authorized pickup person has been successfully added.",
+        description: "They will receive a verification code via email that expires in 7 days.",
       });
     },
     onError: (error) => {
@@ -613,7 +654,7 @@ export default function ParentDashboard() {
                 </div>
               )}
 
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {allChildren.map((child, index) => {
                   const canCheckIn = child.status === "not_checked_in";
                   const isWaiting = child.status === "waiting_for_release";
@@ -622,69 +663,128 @@ export default function ParentDashboard() {
                   return (
                     <div
                       key={child.id}
-                      className="bg-white dark:bg-gray-800 rounded-2xl p-4 shadow-sm border border-gray-200 dark:border-gray-700"
+                      className={`rounded-3xl overflow-hidden shadow-2xl bg-white dark:bg-gray-800 ${
+                        isWaiting ? 'border-2 border-orange-300' : isReleased ? 'border-2 border-green-300' : ''
+                      }`}
                     >
-                      {/* Top Section: Profile Picture and Info */}
-                      <div className="flex items-center gap-4 mb-3">
-                        {/* Profile Picture */}
-                        <div className="flex-shrink-0">
-                          {child.photoUrl ? (
-                            <img
-                              src={child.photoUrl}
-                              alt={child.name}
-                              className="w-16 h-16 rounded-full object-cover"
-                            />
-                          ) : (
-                            <div className="w-16 h-16 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold text-2xl">
-                              {child.name.charAt(0).toUpperCase()}
-                            </div>
-                          )}
+                      {/* Status Bar Header */}
+                      {canCheckIn ? (
+                        <div className="bg-gradient-to-r from-blue-500 to-purple-500 px-4 py-2 flex items-center justify-between">
+                          <span className="text-white text-sm font-semibold">Ready to Check In</span>
+                          <span className="text-white/80 text-xs">Tap button below</span>
                         </div>
-
-                        {/* Child Info */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1">
-                            <span className="text-xs text-gray-500 dark:text-gray-400">Child {index + 1}</span>
+                      ) : isWaiting ? (
+                        <div className="bg-gradient-to-r from-orange-400 to-pink-500 px-4 py-2 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <span className="w-2 h-2 bg-white rounded-full animate-pulse"></span>
+                            <span className="text-white text-sm font-semibold">Waiting for Release</span>
                           </div>
-                          <h3 className="font-bold text-lg text-gray-900 dark:text-white truncate mb-2">
-                            {child.name}
-                          </h3>
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400">
-                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
-                              </svg>
-                              <span>Car No. {child.carNumber || 'N/A'}</span>
-                            </div>
-                            {(isWaiting || isReleased) && child.checkInEvent?.checkedInAt && (
-                              <div className="flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400">
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          <span className="text-white/80 text-xs">In Queue</span>
+                        </div>
+                      ) : (
+                        <div className="bg-gradient-to-r from-green-500 to-emerald-500 px-4 py-2 flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path>
+                            </svg>
+                            <span className="text-white text-sm font-semibold">Released</span>
+                          </div>
+                          <span className="text-white/80 text-xs">Ready!</span>
+                        </div>
+                      )}
+
+                      {/* Content */}
+                      <div className="p-5 bg-white dark:bg-gray-800">
+                        <div className="flex items-center gap-4 mb-4">
+                          {/* Profile Picture */}
+                          <div className="relative flex-shrink-0">
+                            {child.photoUrl ? (
+                              <img
+                                src={child.photoUrl}
+                                alt={child.name}
+                                className="w-16 h-16 rounded-2xl object-cover shadow-lg"
+                              />
+                            ) : (
+                              <div className={`w-16 h-16 rounded-2xl flex items-center justify-center text-white font-bold text-2xl shadow-lg ${
+                                isReleased
+                                  ? 'bg-gradient-to-br from-green-500 to-emerald-500'
+                                  : isWaiting
+                                  ? 'bg-gradient-to-br from-orange-400 to-pink-500'
+                                  : 'bg-gradient-to-br from-blue-400 to-purple-500'
+                              }`}>
+                                {child.name.charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            {isWaiting && (
+                              <div className="absolute -top-1 -right-1 w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center text-xs animate-pulse">
+                                ⏱
+                              </div>
+                            )}
+                            {isReleased && (
+                              <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-green-500 rounded-full border-2 border-white flex items-center justify-center">
+                                <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path>
                                 </svg>
-                                <span>Check-in: {new Date(child.checkInEvent.checkedInAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}</span>
                               </div>
                             )}
                           </div>
-                        </div>
-                      </div>
 
-                      {/* Bottom Section: Action Button */}
-                      <div>
+                          {/* Child Info */}
+                          <div className="flex-1 min-w-0">
+                            <h3 className="text-xl font-bold mb-1 truncate text-gray-900 dark:text-white">
+                              {child.name}
+                            </h3>
+                            <div className="flex items-center gap-2 text-sm flex-wrap">
+                              <span className="px-2 py-0.5 rounded-full flex items-center gap-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
+                                🚗 Car #{child.carNumber || 'N/A'}
+                              </span>
+                              {(isWaiting || isReleased) && child.checkInEvent?.checkedInAt && (
+                                <span className={`px-2 py-0.5 rounded-full flex items-center gap-1 font-medium ${
+                                  isReleased
+                                    ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                                    : 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'
+                                }`}>
+                                  ⏰ {new Date(child.checkInEvent.checkedInAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Action Area */}
                         {canCheckIn ? (
-                          <Button
+                          <button
                             onClick={() => checkInMutation.mutate(child.id)}
                             disabled={checkInMutation.isPending}
-                            className="bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white font-semibold px-6 py-3 rounded-full shadow-md w-full"
+                            className="w-full bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 disabled:opacity-50 text-white font-bold py-4 rounded-2xl shadow-lg hover:shadow-xl transition-all text-base"
                           >
-                            I'm Here
-                          </Button>
+                            {checkInMutation.isPending ? (
+                              <div className="flex items-center justify-center gap-2">
+                                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                                <span>Checking In...</span>
+                              </div>
+                            ) : (
+                              <>
+                                <span className="text-2xl mr-2">📍</span>
+                                I'm Here - Check In Now
+                              </>
+                            )}
+                          </button>
                         ) : isWaiting ? (
-                          <div className="bg-gradient-to-r from-orange-400 to-orange-500 text-white font-semibold px-6 py-3 rounded-full shadow-md text-center">
-                            Waiting for Release
+                          <div className="bg-gradient-to-r from-orange-400 to-pink-500 rounded-2xl p-4">
+                            <p className="text-sm text-white font-medium text-center">
+                              Teacher is preparing {child.name.split(' ')[0]} for pickup
+                            </p>
+                            <p className="text-xs text-white/90 text-center mt-1">
+                              Please wait in your car
+                            </p>
                           </div>
                         ) : (
-                          <div className="bg-gradient-to-r from-green-500 to-green-600 text-white font-semibold px-6 py-3 rounded-full shadow-md text-center">
-                            Ready for Pickup!
+                          <div className="bg-gradient-to-r from-green-500 to-emerald-500 rounded-2xl p-4">
+                            <p className="text-sm text-white font-medium text-center flex items-center justify-center gap-2">
+                              <span>🎉</span>
+                              <span>Ready for pickup at designated area!</span>
+                            </p>
                           </div>
                         )}
                       </div>
@@ -824,80 +924,135 @@ export default function ParentDashboard() {
               </p>
             </div>
             <div>
-              {/* Add Authorized Person Form */}
-              <Form {...authorizedPickupForm}>
-                <form onSubmit={authorizedPickupForm.handleSubmit(onAuthorizedPickupSubmit)} className="space-y-4 mb-6">
-                  <FormField
-                    control={authorizedPickupForm.control}
-                    name="name"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Name</FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            placeholder="Enter person's name"
-                            data-testid="input-authorized-name"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={authorizedPickupForm.control}
-                    name="relationship"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Relationship</FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            placeholder="e.g., Grandparent, Babysitter"
-                            data-testid="input-relationship"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={authorizedPickupForm.control}
-                    name="verificationCode"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Verification Code</FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            placeholder="4+ characters code"
-                            data-testid="input-verification-code"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <Button
-                    type="submit"
-                    className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 rounded-xl"
-                    disabled={addAuthorizedPickupMutation.isPending}
-                    data-testid="button-add-authorized"
-                  >
-                    {addAuthorizedPickupMutation.isPending ? (
-                      <>
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                        Adding...
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="h-4 w-4 mr-2" />
-                        Add Authorized Person
-                      </>
-                    )}
-                  </Button>
-                </form>
-              </Form>
+              {/* Search for Authorized Person by Email */}
+              <div className="space-y-4 mb-6">
+                <div>
+                  <label className="text-sm font-medium">Search Authorized Person by Email</label>
+                  <div className="flex gap-2 mt-2">
+                    <Input
+                      type="email"
+                      placeholder="authorized.person@example.com"
+                      value={searchEmail}
+                      onChange={(e) => setSearchEmail(e.target.value)}
+                      data-testid="input-search-email"
+                    />
+                    <Button
+                      onClick={() => searchPersonMutation.mutate(searchEmail)}
+                      disabled={!searchEmail || searchPersonMutation.isPending}
+                      variant="outline"
+                      data-testid="button-search-person"
+                    >
+                      {searchPersonMutation.isPending ? "Searching..." : "Search"}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    The person must register at{" "}
+                    <a
+                      href="/authorized-person/register"
+                      target="_blank"
+                      className="text-blue-600 hover:underline"
+                    >
+                      /authorized-person/register
+                    </a>{" "}
+                    before you can add them.
+                  </p>
+                </div>
+
+                {foundPerson && foundPerson.exists && foundPerson.isActive && (
+                  <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
+                    <div className="flex items-start gap-2 mb-4">
+                      <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400 mt-0.5" />
+                      <div>
+                        <p className="font-medium text-green-900 dark:text-green-100">
+                          Found: {foundPerson.name}
+                        </p>
+                        <p className="text-sm text-green-700 dark:text-green-300">
+                          {foundPerson.email}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Add Authorized Person Form */}
+                    <Form {...authorizedPickupForm}>
+                      <form onSubmit={authorizedPickupForm.handleSubmit(onAuthorizedPickupSubmit)} className="space-y-4">
+                        <FormField
+                          control={authorizedPickupForm.control}
+                          name="authorizedPersonEmail"
+                          render={({ field }) => (
+                            <FormItem className="hidden">
+                              <FormControl>
+                                <Input {...field} value={foundPerson.email || ""} readOnly />
+                              </FormControl>
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={authorizedPickupForm.control}
+                          name="childId"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Select Child</FormLabel>
+                              <Select onValueChange={(value) => {
+                                field.onChange(value);
+                                authorizedPickupForm.setValue("authorizedPersonEmail", foundPerson.email || "");
+                              }} value={field.value}>
+                                <FormControl>
+                                  <SelectTrigger data-testid="select-child">
+                                    <SelectValue placeholder="Select a child" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  {children?.map((child) => (
+                                    <SelectItem key={child.id} value={child.id}>
+                                      {child.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={authorizedPickupForm.control}
+                          name="relationship"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Relationship</FormLabel>
+                              <FormControl>
+                                <Input
+                                  {...field}
+                                  placeholder="e.g., Grandparent, Babysitter, Friend"
+                                  data-testid="input-relationship"
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <Button
+                          type="submit"
+                          className="w-full bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 rounded-xl"
+                          disabled={addAuthorizedPickupMutation.isPending}
+                          data-testid="button-add-authorized"
+                        >
+                          {addAuthorizedPickupMutation.isPending ? (
+                            <>
+                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                              Authorizing...
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="h-4 w-4 mr-2" />
+                              Authorize {foundPerson.name}
+                            </>
+                          )}
+                        </Button>
+                      </form>
+                    </Form>
+                  </div>
+                )}
+              </div>
 
               {/* List of Authorized Persons */}
               <div className="border-t pt-4">

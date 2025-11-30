@@ -66,13 +66,30 @@ export const teachers = pgTable("teachers", {
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
 
-// Authorized pickup persons table
+// Authorized persons table (people who can pick up children)
+export const authorizedPersons = pgTable("authorized_persons", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  phone: text("phone"),
+  passwordHash: text("password_hash"),
+  activationToken: text("activation_token"),
+  isActive: boolean("is_active").notNull().default(false),
+  activatedAt: timestamp("activated_at"),
+  createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+// Authorized pickup persons table (links authorized persons to children)
 export const authorizedPickupPersons = pgTable("authorized_pickup_persons", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   parentId: varchar("parent_id").notNull(),
+  authorizedPersonId: varchar("authorized_person_id"),
+  childId: varchar("child_id"),
   name: text("name").notNull(),
   relationship: text("relationship").notNull(), // grandparent, babysitter, family friend, etc.
   verificationCode: text("verification_code").notNull(),
+  expiresAt: timestamp("expires_at"),
+  usedAt: timestamp("used_at"),
   isActive: boolean("is_active").notNull().default(true), // boolean active status
   createdAt: timestamp("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
@@ -380,11 +397,21 @@ export const insertTeacherSchema = createInsertSchema(teachers).pick({
   schoolId: true,
 });
 
+export const insertAuthorizedPersonSchema = createInsertSchema(authorizedPersons).pick({
+  email: true,
+  name: true,
+  phone: true,
+  passwordHash: true,
+});
+
 export const insertAuthorizedPickupPersonSchema = createInsertSchema(authorizedPickupPersons).pick({
   parentId: true,
+  authorizedPersonId: true,
+  childId: true,
   name: true,
   relationship: true,
   verificationCode: true,
+  expiresAt: true,
 });
 
 export const insertCountySchema = createInsertSchema(counties).pick({
@@ -553,6 +580,9 @@ export type CheckInEvent = typeof checkInEvents.$inferSelect;
 
 export type InsertTeacher = z.infer<typeof insertTeacherSchema>;
 export type Teacher = typeof teachers.$inferSelect;
+
+export type InsertAuthorizedPerson = z.infer<typeof insertAuthorizedPersonSchema>;
+export type AuthorizedPerson = typeof authorizedPersons.$inferSelect;
 
 export type InsertAuthorizedPickupPerson = z.infer<typeof insertAuthorizedPickupPersonSchema>;
 export type AuthorizedPickupPerson = typeof authorizedPickupPersons.$inferSelect;

@@ -255,11 +255,15 @@ export async function sendActivationEmail(
   email: string,
   name: string,
   activationToken: string,
-  userType: 'admin' | 'teacher' | 'parent'
+  userType: 'admin' | 'teacher' | 'parent' | 'authorized_person'
 ) {
   const activationUrl = `${config.appUrl}/activate/${userType}/${activationToken}`;
 
-  const userTypeLabel = userType === 'admin' ? 'Administrator' : userType === 'teacher' ? 'Teacher' : 'Parent';
+  const userTypeLabel =
+    userType === 'admin' ? 'Administrator' :
+    userType === 'teacher' ? 'Teacher' :
+    userType === 'authorized_person' ? 'Authorized Person' :
+    'Parent';
 
   const html = `
     <!DOCTYPE html>
@@ -305,6 +309,71 @@ export async function sendActivationEmail(
   return sendEmail({
     to: email,
     subject: `Activate Your School Dismissal Account`,
+    html,
+  });
+}
+
+/**
+ * Send verification code email to authorized person
+ */
+export async function sendVerificationCodeEmail(
+  email: string,
+  authorizedPersonName: string,
+  childName: string,
+  parentName: string,
+  verificationCode: string,
+  expiresAt: Date
+) {
+  const daysUntilExpiry = Math.ceil((expiresAt.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+
+  const html = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; padding: 30px; text-align: center; border-radius: 8px 8px 0 0; }
+        .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 8px 8px; }
+        .code-box { background: white; border: 3px solid #10b981; padding: 20px; text-align: center; margin: 20px 0; border-radius: 8px; }
+        .code { font-size: 36px; font-weight: bold; color: #10b981; letter-spacing: 4px; }
+        .alert { background: #fff3cd; border-left: 4px solid #ffc107; padding: 15px; margin: 20px 0; }
+        .footer { text-align: center; margin-top: 20px; color: #666; font-size: 12px; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="header">
+          <h1>🎉 You're Authorized to Pick Up ${childName}!</h1>
+        </div>
+        <div class="content">
+          <h2>Hello ${authorizedPersonName},</h2>
+          <p><strong>${parentName}</strong> has authorized you to pick up <strong>${childName}</strong> from school.</p>
+          <div class="code-box">
+            <p style="margin: 0 0 10px 0; font-size: 14px; color: #666;">Your Verification Code:</p>
+            <div class="code">${verificationCode}</div>
+          </div>
+          <p>When you arrive for pickup:</p>
+          <ol>
+            <li>Tell the teacher your verification code: <strong>${verificationCode}</strong></li>
+            <li>The teacher will verify the code and release ${childName} to you</li>
+          </ol>
+          <div class="alert">
+            <strong>⚠️ Important:</strong> This code is valid for ${daysUntilExpiry} days and can only be used once.
+          </div>
+          <p>You can also view this code anytime by logging into your Authorized Person dashboard.</p>
+        </div>
+        <div class="footer">
+          <p>&copy; ${new Date().getFullYear()} School Dismissal System. All rights reserved.</p>
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  return sendEmail({
+    to: email,
+    subject: `You're Authorized to Pick Up ${childName}`,
     html,
   });
 }

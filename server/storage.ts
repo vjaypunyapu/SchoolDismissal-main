@@ -10,6 +10,8 @@ import type {
   InsertCheckInEvent,
   AuthorizedPickupPerson,
   InsertAuthorizedPickupPerson,
+  AuthorizedPerson,
+  InsertAuthorizedPerson,
   Admin,
   InsertAdmin,
   Geofence,
@@ -47,6 +49,7 @@ const dbSchema = {
   checkInEvents: schema.checkInEvents,
   teachers: schema.teachers,
   authorizedPickupPersons: schema.authorizedPickupPersons,
+  authorizedPersons: schema.authorizedPersons,
   admins: schema.admins,
   geofences: schema.geofences,
   locationTracking: schema.locationTracking,
@@ -96,14 +99,26 @@ export interface IStorage {
   createCheckInEvent(event: InsertCheckInEvent): Promise<CheckInEvent>;
   dismissCheckInEvent(id: string): Promise<CheckInEvent | undefined>;
   
-  // Authorized pickup person methods
+  // Authorized person account methods
+  getAuthorizedPerson(id: string): Promise<AuthorizedPerson | undefined>;
+  getAuthorizedPersonByEmail(email: string): Promise<AuthorizedPerson | undefined>;
+  getAuthorizedPersonByActivationToken(token: string): Promise<AuthorizedPerson | undefined>;
+  getAuthorizedPersonBySessionId(sessionId: string): Promise<AuthorizedPerson | undefined>;
+  createAuthorizedPerson(person: InsertAuthorizedPerson): Promise<AuthorizedPerson>;
+  updateAuthorizedPerson(id: string, updates: Partial<InsertAuthorizedPerson>): Promise<AuthorizedPerson | undefined>;
+  activateAuthorizedPerson(token: string): Promise<AuthorizedPerson | undefined>;
+
+  // Authorized pickup person methods (links persons to children)
   getAuthorizedPickupPerson(id: string): Promise<AuthorizedPickupPerson | undefined>;
   getAuthorizedPickupPersonsByParent(parentId: string): Promise<AuthorizedPickupPerson[]>;
+  getAuthorizedPickupsForPerson(personId: string): Promise<Array<AuthorizedPickupPerson & { child: Child; parent: Parent }>>;
+  getAuthorizedPickupsForChild(childId: string): Promise<Array<AuthorizedPickupPerson & { authorizedPerson: AuthorizedPerson }>>;
   createAuthorizedPickupPerson(person: InsertAuthorizedPickupPerson): Promise<AuthorizedPickupPerson>;
   updateAuthorizedPickupPerson(id: string, isActive: boolean): Promise<AuthorizedPickupPerson | undefined>;
   deleteAuthorizedPickupPerson(id: string): Promise<boolean>;
-  verifyPickupCode(parentId: string, verificationCode: string): Promise<AuthorizedPickupPerson | undefined>;
-  
+  verifyPickupCode(verificationCode: string, childId: string): Promise<AuthorizedPickupPerson | undefined>;
+  markPickupCodeAsUsed(id: string): Promise<void>;
+
   // Admin methods
   getAdminByEmail(email: string): Promise<Admin | undefined>;
   getAdminByActivationToken(token: string): Promise<Admin | undefined>;
@@ -564,6 +579,78 @@ export class PostgresStorage implements IStorage {
     });
   }
 
+  // Authorized person account methods
+  async getAuthorizedPerson(id: string): Promise<AuthorizedPerson | undefined> {
+    const [person] = await this.db
+      .select()
+      .from(schema.authorizedPersons)
+      .where(eq(schema.authorizedPersons.id, id));
+    return person;
+  }
+
+  async getAuthorizedPersonByEmail(email: string): Promise<AuthorizedPerson | undefined> {
+    const [person] = await this.db
+      .select()
+      .from(schema.authorizedPersons)
+      .where(eq(schema.authorizedPersons.email, email));
+    return person;
+  }
+
+  async getAuthorizedPersonByActivationToken(token: string): Promise<AuthorizedPerson | undefined> {
+    const [person] = await this.db
+      .select()
+      .from(schema.authorizedPersons)
+      .where(eq(schema.authorizedPersons.activationToken, token));
+    return person;
+  }
+
+  async getAuthorizedPersonBySessionId(sessionId: string): Promise<AuthorizedPerson | undefined> {
+    const session = this.verificationSessions.get(sessionId);
+    if (!session || session.personType !== 'authorized_person') {
+      return undefined;
+    }
+
+    const [person] = await this.db
+      .select()
+      .from(schema.authorizedPersons)
+      .where(eq(schema.authorizedPersons.id, session.authorizedPersonId));
+
+    return person;
+  }
+
+  async createAuthorizedPerson(insertPerson: InsertAuthorizedPerson): Promise<AuthorizedPerson> {
+    const [person] = await this.db
+      .insert(schema.authorizedPersons)
+      .values(insertPerson)
+      .returning();
+
+    return person;
+  }
+
+  async updateAuthorizedPerson(id: string, updates: Partial<InsertAuthorizedPerson>): Promise<AuthorizedPerson | undefined> {
+    const [person] = await this.db
+      .update(schema.authorizedPersons)
+      .set(updates)
+      .where(eq(schema.authorizedPersons.id, id))
+      .returning();
+    return person;
+  }
+
+  async activateAuthorizedPerson(token: string): Promise<AuthorizedPerson | undefined> {
+    const [person] = await this.db
+      .update(schema.authorizedPersons)
+      .set({
+        isActive: true,
+        activatedAt: new Date(),
+        activationToken: null,
+      })
+      .where(eq(schema.authorizedPersons.activationToken, token))
+      .returning();
+
+    return person;
+  }
+
+  // Authorized pickup person methods (links persons to children)
   async getAuthorizedPickupPerson(id: string): Promise<AuthorizedPickupPerson | undefined> {
     const [person] = await this.db
       .select()
@@ -630,19 +717,70 @@ export class PostgresStorage implements IStorage {
     return deleted.length > 0;
   }
 
-  async verifyPickupCode(parentId: string, verificationCode: string): Promise<AuthorizedPickupPerson | undefined> {
+  async getAuthorizedPickupsForPerson(personId: string): Promise<Array<AuthorizedPickupPerson & { child: Child; parent: Parent }>> {
+    const rows = await this.db
+      .select({
+        pickup: schema.authorizedPickupPersons,
+        child: schema.children,
+        parent: schema.parents,
+      })
+      .from(schema.authorizedPickupPersons)
+      .innerJoin(schema.children, eq(schema.authorizedPickupPersons.childId, schema.children.id))
+      .innerJoin(schema.parents, eq(schema.authorizedPickupPersons.parentId, schema.parents.id))
+      .where(
+        and(
+          eq(schema.authorizedPickupPersons.authorizedPersonId, personId),
+          eq(schema.authorizedPickupPersons.isActive, true),
+        ),
+      );
+
+    return rows.map(({ pickup, child, parent }) => ({ ...pickup, child, parent }));
+  }
+
+  async getAuthorizedPickupsForChild(childId: string): Promise<Array<AuthorizedPickupPerson & { authorizedPerson: AuthorizedPerson }>> {
+    const rows = await this.db
+      .select({
+        pickup: schema.authorizedPickupPersons,
+        person: schema.authorizedPersons,
+      })
+      .from(schema.authorizedPickupPersons)
+      .innerJoin(schema.authorizedPersons, eq(schema.authorizedPickupPersons.authorizedPersonId, schema.authorizedPersons.id))
+      .where(
+        and(
+          eq(schema.authorizedPickupPersons.childId, childId),
+          eq(schema.authorizedPickupPersons.isActive, true),
+        ),
+      );
+
+    return rows.map(({ pickup, person }) => ({ ...pickup, authorizedPerson: person }));
+  }
+
+  async verifyPickupCode(verificationCode: string, childId: string): Promise<AuthorizedPickupPerson | undefined> {
+    const now = new Date();
     const [person] = await this.db
       .select()
       .from(schema.authorizedPickupPersons)
       .where(
         and(
-          eq(schema.authorizedPickupPersons.parentId, parentId),
           eq(schema.authorizedPickupPersons.verificationCode, verificationCode),
+          eq(schema.authorizedPickupPersons.childId, childId),
           eq(schema.authorizedPickupPersons.isActive, true),
+          isNull(schema.authorizedPickupPersons.usedAt),
+          or(
+            isNull(schema.authorizedPickupPersons.expiresAt),
+            gt(schema.authorizedPickupPersons.expiresAt, now)
+          )
         ),
       );
 
     return person;
+  }
+
+  async markPickupCodeAsUsed(id: string): Promise<void> {
+    await this.db
+      .update(schema.authorizedPickupPersons)
+      .set({ usedAt: new Date() })
+      .where(eq(schema.authorizedPickupPersons.id, id));
   }
 
   async getAdminByEmail(email: string): Promise<Admin | undefined> {
@@ -1350,6 +1488,7 @@ export class MemStorage implements IStorage {
   private children: Map<string, Child>;
   private checkInEvents: Map<string, CheckInEvent>;
   private authorizedPickupPersons: Map<string, AuthorizedPickupPerson>;
+  private authorizedPersons: Map<string, AuthorizedPerson>;
   private admins: Map<string, Admin>;
   private geofences: Map<string, Geofence>;
   private locationTracking: Map<string, LocationTracking>;
@@ -1367,6 +1506,7 @@ export class MemStorage implements IStorage {
     this.children = new Map();
     this.checkInEvents = new Map();
     this.authorizedPickupPersons = new Map();
+    this.authorizedPersons = new Map();
     this.admins = new Map();
     this.geofences = new Map();
     this.locationTracking = new Map();
@@ -1620,7 +1760,7 @@ export class MemStorage implements IStorage {
     if (event) {
       const dismissedAt = new Date();
       const waitTimeMinutes = Math.round((dismissedAt.getTime() - event.checkedInAt.getTime()) / (1000 * 60));
-      
+
       const updatedEvent: CheckInEvent = {
         ...event,
         status: "dismissed",
@@ -1633,7 +1773,71 @@ export class MemStorage implements IStorage {
     return undefined;
   }
 
-  // Authorized pickup person methods
+  // Authorized person account methods
+  async getAuthorizedPerson(id: string): Promise<AuthorizedPerson | undefined> {
+    return this.authorizedPersons.get(id);
+  }
+
+  async getAuthorizedPersonByEmail(email: string): Promise<AuthorizedPerson | undefined> {
+    return Array.from(this.authorizedPersons.values()).find(
+      (person) => person.email === email
+    );
+  }
+
+  async getAuthorizedPersonByActivationToken(token: string): Promise<AuthorizedPerson | undefined> {
+    return Array.from(this.authorizedPersons.values()).find(
+      (person) => person.activationToken === token
+    );
+  }
+
+  async getAuthorizedPersonBySessionId(sessionId: string): Promise<AuthorizedPerson | undefined> {
+    const session = this.verificationSessions.get(sessionId);
+    if (!session || session.personType !== 'authorized_person') {
+      return undefined;
+    }
+    return this.authorizedPersons.get(session.authorizedPersonId);
+  }
+
+  async createAuthorizedPerson(insertPerson: InsertAuthorizedPerson): Promise<AuthorizedPerson> {
+    const id = randomUUID();
+    const person: AuthorizedPerson = {
+      ...insertPerson,
+      id,
+      isActive: false,
+      activatedAt: null,
+      createdAt: new Date(),
+    };
+    this.authorizedPersons.set(id, person);
+    return person;
+  }
+
+  async updateAuthorizedPerson(id: string, updates: Partial<InsertAuthorizedPerson>): Promise<AuthorizedPerson | undefined> {
+    const person = this.authorizedPersons.get(id);
+    if (!person) return undefined;
+
+    const updatedPerson = { ...person, ...updates };
+    this.authorizedPersons.set(id, updatedPerson);
+    return updatedPerson;
+  }
+
+  async activateAuthorizedPerson(token: string): Promise<AuthorizedPerson | undefined> {
+    const person = Array.from(this.authorizedPersons.values()).find(
+      (p) => p.activationToken === token
+    );
+
+    if (!person) return undefined;
+
+    const updatedPerson: AuthorizedPerson = {
+      ...person,
+      isActive: true,
+      activatedAt: new Date(),
+      activationToken: null,
+    };
+    this.authorizedPersons.set(person.id, updatedPerson);
+    return updatedPerson;
+  }
+
+  // Authorized pickup person methods (links persons to children)
   async getAuthorizedPickupPerson(id: string): Promise<AuthorizedPickupPerson | undefined> {
     return this.authorizedPickupPersons.get(id);
   }
@@ -1684,12 +1888,57 @@ export class MemStorage implements IStorage {
     return this.authorizedPickupPersons.delete(id);
   }
 
-  async verifyPickupCode(parentId: string, verificationCode: string): Promise<AuthorizedPickupPerson | undefined> {
+  async getAuthorizedPickupsForPerson(personId: string): Promise<Array<AuthorizedPickupPerson & { child: Child; parent: Parent }>> {
+    const result = [];
+
+    for (const pickup of Array.from(this.authorizedPickupPersons.values())) {
+      if (pickup.authorizedPersonId === personId && pickup.isActive) {
+        const child = pickup.childId ? await this.getChild(pickup.childId) : undefined;
+        const parent = await this.getParent(pickup.parentId);
+
+        if (child && parent) {
+          result.push({ ...pickup, child, parent });
+        }
+      }
+    }
+
+    return result;
+  }
+
+  async getAuthorizedPickupsForChild(childId: string): Promise<Array<AuthorizedPickupPerson & { authorizedPerson: AuthorizedPerson }>> {
+    const result = [];
+
+    for (const pickup of Array.from(this.authorizedPickupPersons.values())) {
+      if (pickup.childId === childId && pickup.isActive && pickup.authorizedPersonId) {
+        const authorizedPerson = await this.getAuthorizedPerson(pickup.authorizedPersonId);
+
+        if (authorizedPerson) {
+          result.push({ ...pickup, authorizedPerson });
+        }
+      }
+    }
+
+    return result;
+  }
+
+  async verifyPickupCode(verificationCode: string, childId: string): Promise<AuthorizedPickupPerson | undefined> {
+    const now = new Date();
+
     return Array.from(this.authorizedPickupPersons.values()).find(
-      (person) => person.parentId === parentId && 
-                  person.verificationCode === verificationCode &&
-                  person.isActive === true
+      (person) => person.verificationCode === verificationCode &&
+                  person.childId === childId &&
+                  person.isActive === true &&
+                  !person.usedAt &&
+                  (!person.expiresAt || new Date(person.expiresAt) > now)
     );
+  }
+
+  async markPickupCodeAsUsed(id: string): Promise<void> {
+    const person = this.authorizedPickupPersons.get(id);
+    if (person) {
+      const updated = { ...person, usedAt: new Date() };
+      this.authorizedPickupPersons.set(id, updated);
+    }
   }
 
   // Admin methods

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kids Cards Redesign Mockup</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+    <div class="max-w-2xl mx-auto">
+        <div class="bg-white/10 backdrop-blur-lg rounded-3xl p-6 mb-6">
+            <h1 class="text-3xl font-bold text-white mb-2">Redesigned Kids Cards</h1>
+            <p class="text-white/80">Compare current vs. proposed design</p>
+        </div>
+
+        <!-- Current Design -->
+        <div class="mb-12">
+            <div class="bg-white/90 backdrop-blur rounded-2xl p-4 mb-4">
+                <h2 class="text-xl font-bold text-gray-800 mb-2">Current Design</h2>
+                <p class="text-sm text-gray-600">What you have now</p>
+            </div>
+
+            <div class="bg-white rounded-2xl p-4 shadow-lg mb-4">
+                <div class="flex items-center gap-4 mb-3">
+                    <div class="w-16 h-16 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold text-2xl flex-shrink-0">
+                        E
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="text-xs text-gray-500">Child 1</span>
+                        </div>
+                        <h3 class="font-bold text-lg text-gray-900 truncate mb-2">Emma Johnson</h3>
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-1 text-sm text-gray-600">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2"></path>
+                                </svg>
+                                <span>Car No. 123</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <button class="bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-semibold px-6 py-3 rounded-full shadow-md w-full">
+                    I'm Here
+                </button>
+            </div>
+        </div>
+
+        <!-- Proposed Design -->
+        <div>
+            <div class="bg-gradient-to-r from-emerald-400/90 to-cyan-400/90 backdrop-blur rounded-2xl p-4 mb-4">
+                <h2 class="text-xl font-bold text-white mb-2">✨ Proposed Design</h2>
+                <p class="text-sm text-white/90">Modern, compact, and more engaging</p>
+            </div>
+
+            <!-- Option 1: Compact with Status Badge -->
+            <div class="mb-6">
+                <p class="text-white font-semibold mb-3 text-sm">Option 1: Compact with Prominent Status</p>
+
+                <!-- Not Checked In -->
+                <div class="bg-white rounded-2xl p-4 shadow-xl mb-4 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-blue-500/5 rounded-full -mr-16 -mt-16"></div>
+                    <div class="flex items-center gap-3 relative">
+                        <div class="relative">
+                            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold text-xl shadow-lg">
+                                E
+                            </div>
+                            <div class="absolute -bottom-1 -right-1 w-5 h-5 bg-gray-300 rounded-full border-2 border-white flex items-center justify-center">
+                                <svg class="w-3 h-3 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between mb-1">
+                                <h3 class="font-bold text-base text-gray-900">Emma Johnson</h3>
+                                <span class="text-xs px-2 py-1 bg-gray-100 text-gray-600 rounded-full font-medium">Ready</span>
+                            </div>
+                            <div class="flex items-center gap-1 text-xs text-gray-500">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                                </svg>
+                                <span>Car #123</span>
+                            </div>
+                        </div>
+                        <button class="bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-bold px-5 py-2.5 rounded-xl shadow-lg hover:shadow-xl transition-all text-sm whitespace-nowrap">
+                            I'm Here
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Waiting for Release -->
+                <div class="bg-white rounded-2xl p-4 shadow-xl mb-4 relative overflow-hidden border-2 border-orange-400">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-orange-500/5 rounded-full -mr-16 -mt-16"></div>
+                    <div class="flex items-center gap-3 relative">
+                        <div class="relative">
+                            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-400 to-pink-500 flex items-center justify-center text-white font-bold text-xl shadow-lg">
+                                L
+                            </div>
+                            <div class="absolute -bottom-1 -right-1 w-5 h-5 bg-orange-400 rounded-full border-2 border-white flex items-center justify-center animate-pulse">
+                                <svg class="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between mb-1">
+                                <h3 class="font-bold text-base text-gray-900">Liam Davis</h3>
+                                <span class="text-xs px-2 py-1 bg-gradient-to-r from-orange-100 to-orange-200 text-orange-700 rounded-full font-medium flex items-center gap-1">
+                                    <span class="w-1.5 h-1.5 bg-orange-500 rounded-full animate-pulse"></span>
+                                    Waiting
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs text-gray-500">
+                                <div class="flex items-center gap-1">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                                    </svg>
+                                    <span>Car #456</span>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                    <span>2:45 PM</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3 pt-3 border-t border-orange-100">
+                        <div class="text-xs text-orange-700 font-medium text-center">Teacher is preparing for release</div>
+                    </div>
+                </div>
+
+                <!-- Released -->
+                <div class="bg-gradient-to-br from-green-500 to-emerald-500 rounded-2xl p-4 shadow-xl relative overflow-hidden">
+                    <div class="flex items-center gap-3 relative">
+                        <div class="relative">
+                            <div class="w-14 h-14 rounded-2xl bg-white/30 backdrop-blur flex items-center justify-center text-white font-bold text-xl shadow-lg">
+                                S
+                            </div>
+                            <div class="absolute -bottom-1 -right-1 w-5 h-5 bg-white rounded-full border-2 border-green-500 flex items-center justify-center">
+                                <svg class="w-3 h-3 text-green-600" fill="currentColor" viewBox="0 0 24 24">
+                                    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between mb-1">
+                                <h3 class="font-bold text-base text-white">Sophia Chen</h3>
+                                <span class="text-xs px-2 py-1 bg-white/30 backdrop-blur text-white rounded-full font-medium flex items-center gap-1">
+                                    <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
+                                        <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path>
+                                    </svg>
+                                    Released
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs text-white/90">
+                                <div class="flex items-center gap-1">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
+                                    </svg>
+                                    <span>Car #789</span>
+                                </div>
+                                <div class="flex items-center gap-1">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                    <span>2:50 PM</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3 pt-3 border-t border-white/20">
+                        <div class="text-xs text-white font-medium text-center flex items-center justify-center gap-2">
+                            <span>🎉</span>
+                            <span>Ready for pickup at designated area!</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Option 2: More Visual with Larger Status -->
+            <div class="mb-6">
+                <p class="text-white font-semibold mb-3 text-sm">Option 2: Larger Status Cards</p>
+
+                <div class="bg-white rounded-3xl overflow-hidden shadow-2xl mb-4">
+                    <!-- Status Bar -->
+                    <div class="bg-gradient-to-r from-blue-500 to-purple-500 px-4 py-2 flex items-center justify-between">
+                        <span class="text-white text-sm font-semibold">Ready to Check In</span>
+                        <span class="text-white/80 text-xs">Tap button below</span>
+                    </div>
+                    <!-- Content -->
+                    <div class="p-5">
+                        <div class="flex items-center gap-4 mb-4">
+                            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold text-2xl shadow-lg">
+                                E
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="text-xl font-bold text-gray-900 mb-1">Emma Johnson</h3>
+                                <div class="flex items-center gap-2 text-sm text-gray-600">
+                                    <span class="bg-gray-100 px-2 py-0.5 rounded-full">🚗 Car #123</span>
+                                    <span class="bg-gray-100 px-2 py-0.5 rounded-full">👧 Grade 3</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button class="w-full bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-bold py-4 rounded-2xl shadow-lg hover:shadow-xl transition-all text-base">
+                            <span class="text-2xl mr-2">📍</span>
+                            I'm Here - Check In Now
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-3xl overflow-hidden shadow-2xl border-2 border-orange-300">
+                    <!-- Status Bar -->
+                    <div class="bg-gradient-to-r from-orange-400 to-pink-500 px-4 py-2 flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 bg-white rounded-full animate-pulse"></span>
+                            <span class="text-white text-sm font-semibold">Waiting for Release</span>
+                        </div>
+                        <span class="text-white/80 text-xs">In Queue</span>
+                    </div>
+                    <!-- Content -->
+                    <div class="p-5">
+                        <div class="flex items-center gap-4 mb-4">
+                            <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-orange-400 to-pink-500 flex items-center justify-center text-white font-bold text-2xl shadow-lg relative">
+                                L
+                                <div class="absolute -top-1 -right-1 w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center text-xs animate-pulse">⏱</div>
+                            </div>
+                            <div class="flex-1">
+                                <h3 class="text-xl font-bold text-gray-900 mb-1">Liam Davis</h3>
+                                <div class="flex items-center gap-2 text-sm text-gray-600">
+                                    <span class="bg-gray-100 px-2 py-0.5 rounded-full">🚗 Car #456</span>
+                                    <span class="bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full font-medium">⏰ 2:45 PM</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-orange-50 border border-orange-200 rounded-2xl p-4">
+                            <p class="text-sm text-orange-900 font-medium text-center">Teacher is preparing Liam for pickup</p>
+                            <p class="text-xs text-orange-700 text-center mt-1">Please wait in your car</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Comparison Summary -->
+        <div class="bg-white/90 backdrop-blur rounded-2xl p-6 mt-8">
+            <h3 class="font-bold text-lg mb-4 text-gray-900">Key Improvements</h3>
+            <div class="space-y-3 text-sm">
+                <div class="flex gap-3">
+                    <div class="text-2xl">✨</div>
+                    <div>
+                        <div class="font-semibold text-gray-900">More Visual Hierarchy</div>
+                        <div class="text-gray-600">Status is immediately visible with colors and badges</div>
+                    </div>
+                </div>
+                <div class="flex gap-3">
+                    <div class="text-2xl">🎯</div>
+                    <div>
+                        <div class="font-semibold text-gray-900">Better Space Utilization</div>
+                        <div class="text-gray-600">Compact design fits more info in less space</div>
+                    </div>
+                </div>
+                <div class="flex gap-3">
+                    <div class="text-2xl">📱</div>
+                    <div>
+                        <div class="font-semibold text-gray-900">Mobile-First</div>
+                        <div class="text-gray-600">Optimized for one-handed use on phones</div>
+                    </div>
+                </div>
+                <div class="flex gap-3">
+                    <div class="text-2xl">🎨</div>
+                    <div>
+                        <div class="font-semibold text-gray-900">Engaging Design</div>
+                        <div class="text-gray-600">Modern gradients and micro-animations for better UX</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white/10 backdrop-blur rounded-2xl p-4 mt-6 text-center">
+            <p class="text-white text-sm">
+                Choose your preferred design option and I'll implement it!<br>
+                <span class="text-white/70 text-xs">Or let me know if you want tweaks to either option</span>
+            </p>
+        </div>
+    </div>
+</body>
+</html>

@@ -17,6 +17,10 @@ import RequestPasswordReset from "@/pages/request-password-reset";
 import ResetPassword from "@/pages/reset-password";
 import ParentRegister from "@/pages/parent-register";
 import AuthorizedPickupRegister from "@/pages/authorized-pickup-register";
+import AuthorizedPersonRegister from "@/pages/AuthorizedPersonRegister";
+import AuthorizedPersonLogin from "@/pages/AuthorizedPersonLogin";
+import AuthorizedPersonDashboard from "@/pages/AuthorizedPersonDashboard";
+import AuthorizedPersonActivate from "@/pages/AuthorizedPersonActivate";
 import PrivacyPolicy from "@/pages/privacy-policy";
 import DataRights from "@/pages/data-rights";
 import NotFound from "@/pages/not-found";
@@ -77,9 +81,14 @@ function Router() {
       <Route path="/teacher-login" component={TeacherLogin} />
       <Route path="/teacher/:teacherId" component={TeacherDashboard} />
 
-      {/* Authorized pickup routes */}
+      {/* Authorized pickup routes (legacy) */}
       <Route path="/authorized-pickup" component={AuthorizedPickupPage} />
       <Route path="/authorized-pickup-register" component={AuthorizedPickupRegister} />
+
+      {/* Authorized person routes (new system) */}
+      <Route path="/authorized-person/register" component={AuthorizedPersonRegister} />
+      <Route path="/authorized-person/login" component={AuthorizedPersonLogin} />
+      <Route path="/authorized-person/dashboard" component={AuthorizedPersonDashboard} />
 
       {/* School admin routes */}
       <Route path="/admin-login" component={AdminLogin} />
@@ -87,6 +96,7 @@ function Router() {
 
       {/* Account activation and password reset */}
       <Route path="/activate/:userType/:token" component={ActivateAccount} />
+      <Route path="/activate/authorized-person/:token" component={AuthorizedPersonActivate} />
       <Route path="/request-password-reset" component={RequestPasswordReset} />
       <Route path="/reset-password/:userType/:token" component={ResetPassword} />
 

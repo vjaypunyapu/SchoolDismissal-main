@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Location Tracker - Design Mockup</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="max-w-3xl mx-auto space-y-8">
+        <h1 class="text-3xl font-bold text-white text-center mb-8">Location Tracker Designs</h1>
+
+        <!-- Current Design -->
+        <div class="bg-white rounded-2xl p-6 shadow-xl">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">Current Design</h2>
+            <div class="bg-white rounded-xl border border-gray-200 p-5">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3 flex-1">
+                        <div class="w-10 h-10 rounded-full flex items-center justify-center bg-gray-100">
+                            <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            </svg>
+                        </div>
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-semibold text-gray-900">Location Tracking</h3>
+                                <span class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">Optional</span>
+                            </div>
+                            <div class="flex items-center gap-2 mt-1">
+                                <div class="w-2 h-2 rounded-full bg-gray-400"></div>
+                                <span class="text-sm text-gray-600">Tap Enable to auto-notify teachers when you arrive</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <button class="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                            </svg>
+                            Enable
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Option 1: Vertical Layout with Better Spacing -->
+        <div class="bg-white rounded-2xl p-6 shadow-xl">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">Option 1: Vertical Layout</h2>
+            <div class="bg-white rounded-xl border border-gray-200 p-5">
+                <div class="flex items-start gap-4">
+                    <div class="w-12 h-12 rounded-full flex items-center justify-center bg-gray-100 flex-shrink-0">
+                        <svg class="w-6 h-6 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        </svg>
+                    </div>
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2 mb-1">
+                            <h3 class="font-semibold text-gray-900 text-lg">Location Tracking</h3>
+                            <span class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full font-medium">Optional</span>
+                        </div>
+                        <p class="text-sm text-gray-600 mb-3">
+                            Enable to automatically notify teachers when you arrive at school
+                        </p>
+                        <div class="flex items-center gap-2">
+                            <div class="w-2 h-2 rounded-full bg-gray-400"></div>
+                            <span class="text-xs text-gray-500">Currently disabled</span>
+                        </div>
+                    </div>
+                </div>
+                <button class="w-full mt-4 bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white py-3 rounded-xl font-semibold flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition-all">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                    </svg>
+                    Enable Location Tracking
+                </button>
+            </div>
+        </div>
+
+        <!-- Option 2: Card with Icon Left, Content Center, Button Right -->
+        <div class="bg-white rounded-2xl p-6 shadow-xl">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">Option 2: Three-Column Layout</h2>
+            <div class="bg-gradient-to-br from-gray-50 to-blue-50 rounded-xl border-2 border-blue-100 p-5">
+                <div class="flex items-center gap-4">
+                    <!-- Icon Section -->
+                    <div class="flex-shrink-0">
+                        <div class="w-14 h-14 rounded-2xl flex items-center justify-center bg-gradient-to-br from-blue-500 to-cyan-500 shadow-lg">
+                            <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Content Section -->
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2 mb-1">
+                            <h3 class="font-bold text-gray-900">Location Tracking</h3>
+                            <span class="text-xs bg-white text-blue-700 px-2.5 py-0.5 rounded-full font-semibold border border-blue-200">
+                                Optional
+                            </span>
+                        </div>
+                        <p class="text-sm text-gray-600">
+                            Auto-notify teachers when you arrive
+                        </p>
+                    </div>
+
+                    <!-- Button Section -->
+                    <div class="flex-shrink-0">
+                        <button class="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white px-6 py-2.5 rounded-xl font-semibold flex items-center gap-2 shadow-lg hover:shadow-xl transition-all">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                            </svg>
+                            Enable
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Option 3: Compact Horizontal with Badge on Right -->
+        <div class="bg-white rounded-2xl p-6 shadow-xl">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">Option 3: Compact with Right Badge</h2>
+            <div class="bg-white rounded-xl border border-gray-200 p-5">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex items-center gap-3 flex-1">
+                        <div class="w-11 h-11 rounded-xl flex items-center justify-center bg-blue-50">
+                            <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <h3 class="font-semibold text-gray-900">Location Tracking</h3>
+                            <p class="text-xs text-gray-500 mt-0.5">Auto-notify teachers on arrival</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs bg-blue-50 text-blue-700 px-3 py-1.5 rounded-full font-semibold">
+                            Optional
+                        </span>
+                        <button class="bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white px-5 py-2 rounded-lg font-medium flex items-center gap-2 shadow-md hover:shadow-lg transition-all">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+                            </svg>
+                            Enable
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Option 4: Status Active State -->
+        <div class="bg-white rounded-2xl p-6 shadow-xl">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">Option 4: Active State (When Enabled)</h2>
+            <div class="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl border-2 border-green-200 p-5">
+                <div class="flex items-center gap-4">
+                    <!-- Icon Section -->
+                    <div class="flex-shrink-0">
+                        <div class="w-14 h-14 rounded-2xl flex items-center justify-center bg-gradient-to-br from-green-500 to-emerald-500 shadow-lg">
+                            <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <!-- Content Section -->
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2 mb-1">
+                            <h3 class="font-bold text-gray-900">Location Tracking</h3>
+                            <div class="flex items-center gap-1.5 bg-white px-2.5 py-0.5 rounded-full border border-green-200">
+                                <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                                <span class="text-xs text-green-700 font-semibold">Active</span>
+                            </div>
+                        </div>
+                        <p class="text-sm text-gray-600">
+                            Monitoring your location • Teachers will be notified
+                        </p>
+                    </div>
+
+                    <!-- Button Section -->
+                    <div class="flex-shrink-0">
+                        <button class="bg-white border-2 border-red-200 hover:bg-red-50 text-red-600 px-5 py-2.5 rounded-xl font-semibold transition-all">
+                            Stop
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Comparison Summary -->
+        <div class="bg-white rounded-2xl p-6 shadow-xl">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">Design Comparison</h2>
+            <div class="space-y-3 text-sm">
+                <div class="flex items-start gap-3">
+                    <div class="font-bold text-blue-600 min-w-[80px]">Option 1:</div>
+                    <div class="text-gray-700">Vertical layout with full-width button. Best for mobile, clearer hierarchy.</div>
+                </div>
+                <div class="flex items-start gap-3">
+                    <div class="font-bold text-blue-600 min-w-[80px]">Option 2:</div>
+                    <div class="text-gray-700">Three-column layout with gradient background. Visually distinct, balanced design.</div>
+                </div>
+                <div class="flex items-start gap-3">
+                    <div class="font-bold text-blue-600 min-w-[80px]">Option 3:</div>
+                    <div class="text-gray-700">Compact horizontal with right-aligned badge. Clean, space-efficient.</div>
+                </div>
+                <div class="flex items-start gap-3">
+                    <div class="font-bold text-blue-600 min-w-[80px]">Option 4:</div>
+                    <div class="text-gray-700">Active state with green theme. Shows what it looks like when enabled.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

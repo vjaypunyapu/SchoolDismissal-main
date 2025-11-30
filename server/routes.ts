@@ -6,7 +6,7 @@ import { storage } from "./storage";
 import { z } from "zod";
 import { config } from "./config";
 import { generateSlug, generateUniqueSlug } from "./utils";
-import { sendAdminWelcomeEmail, sendTeacherWelcomeEmail, sendCheckInNotification, sendPickupReadyNotification, sendActivationEmail, sendPasswordResetEmail } from "./email";
+import { sendAdminWelcomeEmail, sendTeacherWelcomeEmail, sendCheckInNotification, sendPickupReadyNotification, sendActivationEmail, sendPasswordResetEmail, sendVerificationCodeEmail } from "./email";
 import { hashPassword, comparePassword, generateActivationToken, validatePassword } from "./auth-utils";
 import { sendCheckInConfirmation, sendDismissalNotification, sendGeofenceEntryNotification } from "./push-notifications";
 import {
@@ -15,6 +15,7 @@ import {
   insertCheckInEventSchema,
   insertTeacherSchema,
   insertAuthorizedPickupPersonSchema,
+  insertAuthorizedPersonSchema,
   insertAdminSchema,
   insertGeofenceSchema,
   insertLocationTrackingSchema,
@@ -578,6 +579,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const authorizedPersons = await storage.getAuthorizedPickupPersonsByParent(req.params.parentId);
       res.json(authorizedPersons);
     } catch (error) {
+      console.error('[authorized-pickup/:parentId] Error:', error);
       res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
     }
   });
@@ -669,6 +671,323 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Authorized person account routes (new system)
+  app.post("/api/authorized-person/register", async (req, res) => {
+    try {
+      const registerSchema = z.object({
+        name: z.string().min(2),
+        email: z.string().email(),
+        phone: z.string().min(10),
+        password: z.string().min(8)
+      });
+
+      const { name, email, phone, password } = registerSchema.parse(req.body);
+
+      // Validate password
+      const passwordValidation = validatePassword(password);
+      if (!passwordValidation.valid) {
+        return res.status(400).json({ error: passwordValidation.error });
+      }
+
+      // Check if email already exists
+      const existing = await storage.getAuthorizedPersonByEmail(email.toLowerCase());
+      if (existing) {
+        return res.status(409).json({ error: "An account with this email already exists." });
+      }
+
+      // Check if email is registered as parent/teacher/admin
+      const existingParent = await storage.getParentByEmail(email.toLowerCase());
+      if (existingParent) {
+        return res.status(409).json({ error: "This email is registered as a parent. Please use a different email." });
+      }
+
+      const existingTeacher = await storage.getTeacherByEmail(email.toLowerCase());
+      if (existingTeacher) {
+        return res.status(409).json({ error: "This email is registered as a teacher. Please use a different email." });
+      }
+
+      const existingAdmin = await storage.getAdminByEmail(email.toLowerCase());
+      if (existingAdmin) {
+        return res.status(409).json({ error: "This email is registered as an admin. Please use a different email." });
+      }
+
+      // Hash password and generate activation token
+      const passwordHash = await hashPassword(password);
+      const activationToken = generateActivationToken();
+
+      const person = await storage.createAuthorizedPerson({
+        name,
+        email: email.toLowerCase(),
+        phone,
+        passwordHash,
+        activationToken,
+      });
+
+      // Send activation email
+      const activationUrl = `${config.appUrl}/activate/authorized-person/${activationToken}`;
+      console.log(`[authorized person registration] Activation URL: ${activationUrl}`);
+
+      sendActivationEmail(person.email, person.name, activationToken, 'authorized_person')
+        .then(success => {
+          if (success) {
+            console.log(`[authorized person] Activation email sent to ${person.email}`);
+          } else {
+            console.error(`[authorized person] Failed to send activation email`);
+          }
+        })
+        .catch(error => {
+          console.error('[authorized person] Email error:', error);
+        });
+
+      res.json({
+        id: person.id,
+        name: person.name,
+        email: person.email,
+        phone: person.phone,
+        message: "Registration successful! Please check your email to activate your account."
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/authorized-person/activate", async (req, res) => {
+    try {
+      const { token } = req.body;
+
+      if (!token) {
+        return res.status(400).json({ error: "Activation token is required" });
+      }
+
+      const person = await storage.activateAuthorizedPerson(token);
+
+      if (!person) {
+        return res.status(404).json({ error: "Invalid or expired activation token" });
+      }
+
+      res.json({
+        message: "Account activated successfully! You can now log in.",
+        email: person.email
+      });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/authorized-person/login", async (req, res) => {
+    try {
+      const loginSchema = z.object({
+        email: z.string().email(),
+        password: z.string()
+      });
+
+      const { email, password } = loginSchema.parse(req.body);
+
+      const person = await storage.getAuthorizedPersonByEmail(email.toLowerCase());
+
+      if (!person) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+
+      if (!person.isActive) {
+        return res.status(403).json({
+          error: "Account not activated. Please check your email for activation link."
+        });
+      }
+
+      if (!person.passwordHash) {
+        return res.status(401).json({
+          error: "Password not set. Please use activation link from email."
+        });
+      }
+
+      const passwordValid = await comparePassword(password, person.passwordHash);
+      if (!passwordValid) {
+        return res.status(401).json({ error: "Invalid email or password" });
+      }
+
+      // Create session
+      const sessionId = crypto.randomUUID();
+      const session = {
+        sessionId,
+        authorizedPersonId: person.id,
+        personType: "authorized_person" as const,
+        personName: person.name,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) // 24 hours
+      };
+
+      (storage as any).verificationSessions = (storage as any).verificationSessions || new Map();
+      (storage as any).verificationSessions.set(sessionId, session);
+
+      res.json({
+        ...person,
+        sessionId
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.get("/api/authorized-person/my-children", async (req, res) => {
+    try {
+      const sessionId = req.headers['x-session-id'] as string;
+
+      if (!sessionId) {
+        return res.status(401).json({ error: "Session ID required" });
+      }
+
+      const person = await storage.getAuthorizedPersonBySessionId(sessionId);
+
+      if (!person) {
+        return res.status(401).json({ error: "Invalid or expired session" });
+      }
+
+      const pickups = await storage.getAuthorizedPickupsForPerson(person.id);
+
+      res.json(pickups);
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  app.post("/api/authorized-person/logout", async (req, res) => {
+    try {
+      const sessionId = req.headers['x-session-id'] as string;
+
+      if (sessionId) {
+        (storage as any).verificationSessions?.delete(sessionId);
+      }
+
+      res.json({ message: "Logged out successfully" });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Parent adds authorized person (by email)
+  app.post("/api/authorized-pickup/add", async (req, res) => {
+    try {
+      const addSchema = z.object({
+        parentId: z.string(),
+        authorizedPersonEmail: z.string().email(),
+        childId: z.string(),
+        relationship: z.string().min(2)
+      });
+
+      const { parentId, authorizedPersonEmail, childId, relationship } = addSchema.parse(req.body);
+
+      // Verify parent exists
+      const parent = await storage.getParent(parentId);
+      if (!parent) {
+        return res.status(404).json({ error: "Parent not found" });
+      }
+
+      // Verify child exists and belongs to parent
+      const child = await storage.getChild(childId);
+      if (!child || child.parentId !== parentId) {
+        return res.status(404).json({ error: "Child not found or does not belong to this parent" });
+      }
+
+      // Find authorized person by email
+      const authorizedPerson = await storage.getAuthorizedPersonByEmail(authorizedPersonEmail.toLowerCase());
+      if (!authorizedPerson) {
+        return res.status(404).json({ error: "Authorized person not found. They must register first." });
+      }
+
+      if (!authorizedPerson.isActive) {
+        return res.status(400).json({ error: "Authorized person account is not activated" });
+      }
+
+      // Generate 6-digit verification code
+      const verificationCode = Math.floor(100000 + Math.random() * 900000).toString();
+
+      // Set expiration date (7 days from now)
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 7);
+
+      // Create the pickup link
+      const pickup = await storage.createAuthorizedPickupPerson({
+        parentId,
+        authorizedPersonId: authorizedPerson.id,
+        childId,
+        name: authorizedPerson.name,
+        relationship,
+        verificationCode,
+        expiresAt
+      });
+
+      // Send verification code email to authorized person
+      console.log(`[authorized pickup] Sending code ${verificationCode} to ${authorizedPerson.email} for picking up ${child.name}`);
+
+      sendVerificationCodeEmail(
+        authorizedPerson.email,
+        authorizedPerson.name,
+        child.name,
+        parent.name,
+        verificationCode,
+        expiresAt
+      ).then(success => {
+        if (success) {
+          console.log(`[authorized pickup] ✓ Verification code email sent to ${authorizedPerson.email}`);
+        } else {
+          console.error(`[authorized pickup] ✗ Failed to send verification code email`);
+        }
+      }).catch(error => {
+        console.error('[authorized pickup] Email error:', error);
+      });
+
+      res.json({
+        ...pickup,
+        authorizedPerson: {
+          id: authorizedPerson.id,
+          name: authorizedPerson.name,
+          email: authorizedPerson.email
+        },
+        child: {
+          id: child.id,
+          name: child.name
+        }
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: error.errors[0].message });
+      }
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
+    }
+  });
+
+  // Search for authorized person by email
+  app.get("/api/authorized-pickup/search-person", async (req, res) => {
+    try {
+      const { email } = req.query;
+
+      if (!email || typeof email !== 'string') {
+        return res.status(400).json({ error: "Email is required" });
+      }
+
+      const person = await storage.getAuthorizedPersonByEmail(email.toLowerCase());
+
+      if (!person) {
+        return res.json({ exists: false });
+      }
+
+      res.json({
+        exists: true,
+        name: person.name,
+        email: person.email,
+        isActive: person.isActive
+      });
+    } catch (error) {
+      res.status(500).json({ error: error instanceof Error ? error.message : "Unknown error" });
     }
   });
 

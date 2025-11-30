@@ -33,7 +33,7 @@ export function LocationTracker({
   return (
     <div data-testid="location-tracker">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-1">
           <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
             isTracking ? 'bg-green-100 dark:bg-green-900/20' : 'bg-gray-100 dark:bg-gray-800'
           }`}>
@@ -41,16 +41,21 @@ export function LocationTracker({
               isTracking ? 'text-green-600 dark:text-green-400' : 'text-gray-600 dark:text-gray-400'
             }`} />
           </div>
-          <div>
-            <h3 className="font-semibold text-gray-900 dark:text-white">
-              Location Tracking
-            </h3>
+          <div className="flex-1">
+            <div className="flex items-center gap-2">
+              <h3 className="font-semibold text-gray-900 dark:text-white">
+                Location Tracking
+              </h3>
+              <span className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400 px-2 py-0.5 rounded-full">
+                Optional
+              </span>
+            </div>
             <div className="flex items-center gap-2 mt-1">
               <div className={`w-2 h-2 rounded-full ${
                 isTracking ? 'bg-green-500 animate-pulse' : 'bg-gray-400'
               }`} />
               <span className="text-sm text-gray-600 dark:text-gray-400">
-                {isTracking ? 'Active' : 'Disabled'}
+                {isTracking ? 'Active' : 'Tap Enable to auto-notify teachers when you arrive'}
               </span>
               {isTracking && geofences.some(g => isInsideGeofence(g.id)) && (
                 <>

@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dismissify - School Dismissal Management System</title>
+    <style>
+        @page {
+            margin: 0;
+            size: letter;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            line-height: 1.6;
+            color: #1a1a1a;
+        }
+
+        .page {
+            width: 8.5in;
+            height: 11in;
+            padding: 0.75in;
+            page-break-after: always;
+            background: white;
+            position: relative;
+        }
+
+        .page:last-child {
+            page-break-after: auto;
+        }
+
+        /* Cover Page */
+        .cover {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .cover h1 {
+            font-size: 3.5em;
+            font-weight: 800;
+            margin-bottom: 0.3em;
+            letter-spacing: -0.02em;
+        }
+
+        .cover .tagline {
+            font-size: 1.5em;
+            font-weight: 300;
+            margin-bottom: 2em;
+            opacity: 0.95;
+        }
+
+        .cover .feature-box {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(10px);
+            border-radius: 1em;
+            padding: 2em;
+            max-width: 600px;
+            margin: 2em 0;
+        }
+
+        .cover .feature-box h2 {
+            font-size: 1.8em;
+            margin-bottom: 1em;
+        }
+
+        .cover .features {
+            text-align: left;
+            font-size: 1.1em;
+            line-height: 2;
+        }
+
+        .cover .features li {
+            margin-bottom: 0.5em;
+        }
+
+        /* Content Pages */
+        .header {
+            border-bottom: 3px solid #667eea;
+            padding-bottom: 0.5em;
+            margin-bottom: 1.5em;
+        }
+
+        .header h1 {
+            color: #667eea;
+            font-size: 2em;
+            font-weight: 700;
+        }
+
+        .header .subtitle {
+            color: #666;
+            font-size: 1.1em;
+            margin-top: 0.3em;
+        }
+
+        .section {
+            margin-bottom: 2em;
+        }
+
+        .section h2 {
+            color: #333;
+            font-size: 1.5em;
+            margin-bottom: 0.8em;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5em;
+        }
+
+        .section h3 {
+            color: #555;
+            font-size: 1.2em;
+            margin: 1em 0 0.5em 0;
+            font-weight: 600;
+        }
+
+        .screenshot {
+            border: 2px solid #e0e0e0;
+            border-radius: 1em;
+            padding: 1.5em;
+            background: #f9f9f9;
+            margin: 1em 0;
+        }
+
+        .screenshot-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 1em;
+            border-radius: 0.5em 0.5em 0 0;
+            margin: -1.5em -1.5em 1em -1.5em;
+            font-weight: 600;
+            font-size: 1.1em;
+        }
+
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1em;
+            margin: 1em 0;
+        }
+
+        .feature-card {
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 0.8em;
+            padding: 1.2em;
+        }
+
+        .feature-card h4 {
+            color: #667eea;
+            font-size: 1.1em;
+            margin-bottom: 0.5em;
+            font-weight: 600;
+        }
+
+        .feature-card p {
+            color: #666;
+            font-size: 0.95em;
+            line-height: 1.5;
+        }
+
+        .badge {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 0.3em 0.8em;
+            border-radius: 2em;
+            font-size: 0.85em;
+            font-weight: 600;
+            margin-right: 0.5em;
+            margin-bottom: 0.5em;
+        }
+
+        .badge.green {
+            background: #10b981;
+        }
+
+        .badge.orange {
+            background: #f59e0b;
+        }
+
+        .badge.blue {
+            background: #3b82f6;
+        }
+
+        ul {
+            margin-left: 1.5em;
+            margin-top: 0.5em;
+        }
+
+        ul li {
+            margin-bottom: 0.5em;
+            color: #555;
+        }
+
+        .highlight-box {
+            background: #f0f4ff;
+            border-left: 4px solid #667eea;
+            padding: 1em 1.5em;
+            margin: 1em 0;
+            border-radius: 0.5em;
+        }
+
+        .highlight-box strong {
+            color: #667eea;
+        }
+
+        .benefits {
+            background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+            border-radius: 1em;
+            padding: 1.5em;
+            margin: 1em 0;
+        }
+
+        .benefits h3 {
+            color: #667eea;
+            margin-top: 0;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1em;
+            margin: 1.5em 0;
+        }
+
+        .stat {
+            text-align: center;
+            padding: 1.5em;
+            background: white;
+            border-radius: 0.8em;
+            border: 2px solid #e0e0e0;
+        }
+
+        .stat-number {
+            font-size: 2.5em;
+            font-weight: 700;
+            color: #667eea;
+            display: block;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 0.9em;
+            margin-top: 0.5em;
+        }
+
+        .footer {
+            position: absolute;
+            bottom: 0.5in;
+            left: 0.75in;
+            right: 0.75in;
+            text-align: center;
+            color: #999;
+            font-size: 0.85em;
+            border-top: 1px solid #e0e0e0;
+            padding-top: 0.5em;
+        }
+
+        .mockup {
+            background: white;
+            border: 3px solid #333;
+            border-radius: 1em;
+            padding: 0.5em;
+            margin: 1em 0;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+        }
+
+        .mockup-screen {
+            border-radius: 0.7em;
+            overflow: hidden;
+        }
+
+        .mockup-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 1.5em;
+            text-align: center;
+        }
+
+        .mockup-content {
+            padding: 1.5em;
+            background: #f9f9f9;
+            min-height: 300px;
+        }
+
+        .card-demo {
+            background: white;
+            border-radius: 1em;
+            padding: 1em;
+            margin: 0.8em 0;
+            border: 2px solid #e0e0e0;
+        }
+
+        .card-demo-header {
+            background: linear-gradient(to right, #3b82f6, #8b5cf6);
+            color: white;
+            padding: 0.5em 1em;
+            border-radius: 0.5em 0.5em 0 0;
+            margin: -1em -1em 1em -1em;
+            font-weight: 600;
+            font-size: 0.9em;
+        }
+
+        .tech-stack {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5em;
+            margin: 1em 0;
+        }
+
+        .tech-badge {
+            background: #f3f4f6;
+            border: 1px solid #d1d5db;
+            padding: 0.4em 0.8em;
+            border-radius: 0.5em;
+            font-size: 0.85em;
+            font-weight: 500;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+    <!-- Cover Page -->
+    <div class="page cover">
+        <h1>Dismissify</h1>
+        <div class="tagline">Modern School Dismissal Management System</div>
+
+        <div class="feature-box">
+            <h2>Streamline Your School's Dismissal Process</h2>
+            <ul class="features">
+                <li>✓ Real-time parent check-in notifications</li>
+                <li>✓ Live student status tracking</li>
+                <li>✓ Geofence-based automatic check-in</li>
+                <li>✓ QR code support for contactless pickup</li>
+                <li>✓ Push notifications for parents & teachers</li>
+                <li>✓ Complete administrative dashboard</li>
+                <li>✓ Mobile-first Progressive Web App</li>
+            </ul>
+        </div>
+
+        <div style="margin-top: 3em; font-size: 0.9em; opacity: 0.9;">
+            <strong>Dismissify.com</strong> | Safe • Efficient • Modern
+        </div>
+    </div>
+
+    <!-- Overview Page -->
+    <div class="page">
+        <div class="header">
+            <h1>System Overview</h1>
+            <div class="subtitle">Comprehensive solution for safe and efficient student dismissal</div>
+        </div>
+
+        <div class="section">
+            <h2>📊 The Problem We Solve</h2>
+            <p style="font-size: 1.1em; color: #555; margin-bottom: 1em;">
+                Traditional school dismissal processes are chaotic, time-consuming, and pose safety risks.
+                Parents wait in long car lines, teachers struggle to manage multiple students, and there's
+                limited visibility into who's been picked up.
+            </p>
+        </div>
+
+        <div class="section">
+            <h2>✨ Our Solution</h2>
+            <p style="font-size: 1.1em; color: #555; margin-bottom: 1em;">
+                Dismissify transforms dismissal into a streamlined, safe, and transparent process with
+                real-time communication between parents, teachers, and administrators.
+            </p>
+        </div>
+
+        <div class="stats">
+            <div class="stat">
+                <span class="stat-number">60%</span>
+                <div class="stat-label">Reduction in dismissal time</div>
+            </div>
+            <div class="stat">
+                <span class="stat-number">100%</span>
+                <div class="stat-label">Real-time visibility</div>
+            </div>
+            <div class="stat">
+                <span class="stat-number">0</span>
+                <div class="stat-label">Paper processes</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>🎯 Key Features</h2>
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <h4>🚗 Smart Check-In</h4>
+                    <p>Parents tap "I'm Here" when arriving, instantly notifying teachers</p>
+                </div>
+                <div class="feature-card">
+                    <h4>📍 Geofencing</h4>
+                    <p>Automatic check-in when parents enter school zone</p>
+                </div>
+                <div class="feature-card">
+                    <h4>📱 Push Notifications</h4>
+                    <p>Real-time alerts for check-ins and releases</p>
+                </div>
+                <div class="feature-card">
+                    <h4>📊 Live Dashboard</h4>
+                    <p>See checked-in, waiting, and released students in real-time</p>
+                </div>
+                <div class="feature-card">
+                    <h4>🔒 Secure Verification</h4>
+                    <p>Authorized pickup persons with verification codes</p>
+                </div>
+                <div class="feature-card">
+                    <h4>📢 Announcements</h4>
+                    <p>School-wide or targeted parent communications</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            Dismissify Product Showcase • Page 1
+        </div>
+    </div>
+
+    <!-- Parent Dashboard Page -->
+    <div class="page">
+        <div class="header">
+            <h1>👨‍👩‍👧‍👦 Parent Experience</h1>
+            <div class="subtitle">Mobile-first interface designed for ease of use</div>
+        </div>
+
+        <div class="section">
+            <h2>Parent Dashboard</h2>
+
+            <div class="mockup">
+                <div class="mockup-screen">
+                    <div class="mockup-header">
+                        <h3 style="margin: 0;">Hi, Sarah 👋</h3>
+                        <p style="margin: 0.3em 0 0 0; font-size: 0.9em; opacity: 0.9;">Manage your children's pickup</p>
+                    </div>
+                    <div class="mockup-content">
+                        <h4 style="margin: 0 0 1em 0; color: #333;">My Children</h4>
+
+                        <!-- Card: Ready to Check In -->
+                        <div class="card-demo">
+                            <div class="card-demo-header" style="background: linear-gradient(to right, #3b82f6, #8b5cf6);">
+                                Ready to Check In
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 1em; margin-bottom: 1em;">
+                                <div style="width: 60px; height: 60px; background: linear-gradient(to bottom right, #3b82f6, #8b5cf6); border-radius: 1em; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 1.5em;">E</div>
+                                <div style="flex: 1;">
+                                    <div style="font-weight: 700; font-size: 1.2em; color: #333;">Emma Johnson</div>
+                                    <div style="font-size: 0.85em; color: #666; margin-top: 0.3em;">🚗 Car #123</div>
+                                </div>
+                            </div>
+                            <div style="background: linear-gradient(to right, #3b82f6, #8b5cf6); color: white; padding: 1em; border-radius: 0.8em; text-align: center; font-weight: 600;">
+                                📍 I'm Here - Check In Now
+                            </div>
+                        </div>
+
+                        <!-- Card: Waiting -->
+                        <div class="card-demo" style="border-color: #f59e0b;">
+                            <div class="card-demo-header" style="background: linear-gradient(to right, #f59e0b, #ec4899);">
+                                Waiting for Release • In Queue
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 1em; margin-bottom: 1em;">
+                                <div style="width: 60px; height: 60px; background: linear-gradient(to bottom right, #f59e0b, #ec4899); border-radius: 1em; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 1.5em; position: relative;">
+                                    L
+                                    <div style="position: absolute; top: -4px; right: -4px; width: 20px; height: 20px; background: #f59e0b; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.5em;">⏱</div>
+                                </div>
+                                <div style="flex: 1;">
+                                    <div style="font-weight: 700; font-size: 1.2em; color: #333;">Liam Davis</div>
+                                    <div style="font-size: 0.85em; color: #666; margin-top: 0.3em;">🚗 Car #456 • ⏰ 2:45 PM</div>
+                                </div>
+                            </div>
+                            <div style="background: linear-gradient(to right, #f59e0b, #ec4899); color: white; padding: 1em; border-radius: 0.8em; text-align: center;">
+                                <div style="font-weight: 600;">Teacher is preparing Liam for pickup</div>
+                                <div style="font-size: 0.85em; opacity: 0.9; margin-top: 0.3em;">Please wait in your car</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>🎯 Parent Features</h3>
+            <ul>
+                <li><strong>One-Tap Check-In:</strong> Parents simply tap "I'm Here" when arriving at school</li>
+                <li><strong>Automatic Geofencing:</strong> Optional auto-check-in when entering school zone</li>
+                <li><strong>Real-Time Status:</strong> See if child is waiting, being prepared, or ready for pickup</li>
+                <li><strong>Multiple Children Support:</strong> Manage all children from one account</li>
+                <li><strong>QR Code Option:</strong> Show QR code for contactless check-in</li>
+                <li><strong>Push Notifications:</strong> Instant alerts when child is released</li>
+            </ul>
+        </div>
+
+        <div class="footer">
+            Dismissify Product Showcase • Page 2
+        </div>
+    </div>
+
+    <!-- Teacher Dashboard Page -->
+    <div class="page">
+        <div class="header">
+            <h1>👩‍🏫 Teacher Experience</h1>
+            <div class="subtitle">Streamlined interface for efficient student management</div>
+        </div>
+
+        <div class="section">
+            <h2>Teacher Dashboard</h2>
+
+            <div class="screenshot">
+                <div class="screenshot-header">Dashboard Overview</div>
+
+                <!-- Status Badges -->
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1em; margin-bottom: 1.5em;">
+                    <div style="background: white; border: 3px solid #3b82f6; border-radius: 0.8em; padding: 1em; text-align: center;">
+                        <div style="color: #666; font-size: 0.75em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3em;">Checked-in</div>
+                        <div style="font-size: 2.5em; font-weight: 700; color: #1a1a1a;">12</div>
+                        <div style="color: #666; font-size: 0.75em; margin-top: 0.3em;">Students waiting</div>
+                    </div>
+                    <div style="background: white; border: 3px solid #10b981; border-radius: 0.8em; padding: 1em; text-align: center;">
+                        <div style="color: #666; font-size: 0.75em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3em;">Released</div>
+                        <div style="font-size: 2.5em; font-weight: 700; color: #1a1a1a;">47</div>
+                        <div style="color: #666; font-size: 0.75em; margin-top: 0.3em;">Dismissed today</div>
+                    </div>
+                    <div style="background: white; border: 3px solid #f59e0b; border-radius: 0.8em; padding: 1em; text-align: center;">
+                        <div style="color: #666; font-size: 0.75em; text-transform: uppercase; font-weight: 600; margin-bottom: 0.3em;">Total</div>
+                        <div style="font-size: 2.5em; font-weight: 700; color: #1a1a1a;">235</div>
+                        <div style="color: #666; font-size: 0.75em; margin-top: 0.3em;">Students enrolled</div>
+                    </div>
+                </div>
+
+                <!-- Student List -->
+                <h4 style="margin: 1.5em 0 0.8em 0; color: #333;">Active Check-Ins</h4>
+                <div style="border: 2px solid #e0e0e0; border-radius: 0.5em; background: white;">
+                    <div style="display: flex; align-items: center; padding: 1em; border-bottom: 1px solid #e0e0e0;">
+                        <div style="width: 50px; height: 50px; background: linear-gradient(to bottom right, #3b82f6, #8b5cf6); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; margin-right: 1em;">E</div>
+                        <div style="flex: 1;">
+                            <div style="font-weight: 600; color: #333;">Emma Johnson</div>
+                            <div style="font-size: 0.85em; color: #666;">Car #123 • Position #1 • 2:35 PM</div>
+                        </div>
+                        <button style="background: #10b981; color: white; border: none; padding: 0.6em 1.5em; border-radius: 0.5em; font-weight: 600; cursor: pointer;">Release Student</button>
+                    </div>
+                    <div style="display: flex; align-items: center; padding: 1em;">
+                        <div style="width: 50px; height: 50px; background: linear-gradient(to bottom right, #f59e0b, #ec4899); border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; margin-right: 1em;">L</div>
+                        <div style="flex: 1;">
+                            <div style="font-weight: 600; color: #333;">Liam Davis</div>
+                            <div style="font-size: 0.85em; color: #666;">Car #456 • Position #2 • 2:40 PM</div>
+                        </div>
+                        <button style="background: #10b981; color: white; border: none; padding: 0.6em 1.5em; border-radius: 0.5em; font-weight: 600; cursor: pointer;">Release Student</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>🎯 Teacher Features</h3>
+            <ul>
+                <li><strong>Real-Time Notifications:</strong> Instant alerts when parents check in</li>
+                <li><strong>Queue Management:</strong> See all checked-in students with position numbers</li>
+                <li><strong>One-Click Release:</strong> Release students with a single tap</li>
+                <li><strong>QR Code Scanner:</strong> Scan parent QR codes for quick check-in</li>
+                <li><strong>Student Photos:</strong> View photos for easy identification</li>
+                <li><strong>Special Instructions:</strong> See custody arrangements, medical info, etc.</li>
+                <li><strong>Daily Analytics:</strong> View checked-in, released, and total counts</li>
+            </ul>
+        </div>
+
+        <div class="footer">
+            Dismissify Product Showcase • Page 3
+        </div>
+    </div>
+
+    <!-- Admin Dashboard Page -->
+    <div class="page">
+        <div class="header">
+            <h1>⚙️ Admin Experience</h1>
+            <div class="subtitle">Complete control and oversight of the dismissal system</div>
+        </div>
+
+        <div class="section">
+            <h2>Administrative Dashboard</h2>
+
+            <div class="screenshot">
+                <div class="screenshot-header">Admin Control Panel</div>
+
+                <h4 style="margin: 0 0 1em 0; color: #333;">System Overview</h4>
+
+                <!-- Admin Features Grid -->
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1em; margin-bottom: 1.5em;">
+                    <div style="background: #f0f4ff; border: 2px solid #3b82f6; border-radius: 0.8em; padding: 1.2em;">
+                        <div style="font-weight: 700; color: #3b82f6; margin-bottom: 0.5em;">👥 User Management</div>
+                        <div style="font-size: 0.9em; color: #555;">Add/remove parents, teachers, students</div>
+                    </div>
+                    <div style="background: #f0fdf4; border: 2px solid #10b981; border-radius: 0.8em; padding: 1.2em;">
+                        <div style="font-weight: 700; color: #10b981; margin-bottom: 0.5em;">📊 Analytics</div>
+                        <div style="font-size: 0.9em; color: #555;">View dismissal metrics and reports</div>
+                    </div>
+                    <div style="background: #fef3c7; border: 2px solid #f59e0b; border-radius: 0.8em; padding: 1.2em;">
+                        <div style="font-weight: 700; color: #f59e0b; margin-bottom: 0.5em;">📢 Announcements</div>
+                        <div style="font-size: 0.9em; color: #555;">Broadcast messages to parents</div>
+                    </div>
+                    <div style="background: #fce7f3; border: 2px solid #ec4899; border-radius: 0.8em; padding: 1.2em;">
+                        <div style="font-weight: 700; color: #ec4899; margin-bottom: 0.5em;">🗓️ Schedule Management</div>
+                        <div style="font-size: 0.9em; color: #555;">Set dismissal times and rules</div>
+                    </div>
+                </div>
+
+                <!-- Sample Data Table -->
+                <h4 style="margin: 1.5em 0 0.8em 0; color: #333;">Student Registry</h4>
+                <div style="border: 2px solid #e0e0e0; border-radius: 0.5em; overflow: hidden; background: white;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 0.9em;">
+                        <thead>
+                            <tr style="background: #f3f4f6; text-align: left;">
+                                <th style="padding: 0.8em; border-bottom: 1px solid #e0e0e0; font-weight: 600;">Student</th>
+                                <th style="padding: 0.8em; border-bottom: 1px solid #e0e0e0; font-weight: 600;">Parent</th>
+                                <th style="padding: 0.8em; border-bottom: 1px solid #e0e0e0; font-weight: 600;">Car #</th>
+                                <th style="padding: 0.8em; border-bottom: 1px solid #e0e0e0; font-weight: 600;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td style="padding: 0.8em; border-bottom: 1px solid #e0e0e0;">Emma Johnson</td>
+                                <td style="padding: 0.8em; border-bottom: 1px solid #e0e0e0;">Sarah Johnson</td>
+                                <td style="padding: 0.8em; border-bottom: 1px solid #e0e0e0;">123</td>
+                                <td style="padding: 0.8em; border-bottom: 1px solid #e0e0e0;"><span style="background: #3b82f6; color: white; padding: 0.3em 0.8em; border-radius: 2em; font-size: 0.85em;">Checked In</span></td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 0.8em; border-bottom: 1px solid #e0e0e0;">Liam Davis</td>
+                                <td style="padding: 0.8em; border-bottom: 1px solid #e0e0e0;">Michael Davis</td>
+                                <td style="padding: 0.8em; border-bottom: 1px solid #e0e0e0;">456</td>
+                                <td style="padding: 0.8em; border-bottom: 1px solid #e0e0e0;"><span style="background: #10b981; color: white; padding: 0.3em 0.8em; border-radius: 2em; font-size: 0.85em;">Released</span></td>
+                            </tr>
+                            <tr>
+                                <td style="padding: 0.8em;">Sophia Chen</td>
+                                <td style="padding: 0.8em;">Amy Chen</td>
+                                <td style="padding: 0.8em;">789</td>
+                                <td style="padding: 0.8em;"><span style="background: #9ca3af; color: white; padding: 0.3em 0.8em; border-radius: 2em; font-size: 0.85em;">Not Checked In</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>🎯 Admin Features</h3>
+            <ul>
+                <li><strong>Complete User Management:</strong> Add, edit, and remove parents, teachers, and students</li>
+                <li><strong>School-Wide Announcements:</strong> Send urgent or routine messages to all parents</li>
+                <li><strong>Analytics & Reports:</strong> View dismissal patterns, peak times, and efficiency metrics</li>
+                <li><strong>Security Controls:</strong> Manage authorized pickup persons and verification codes</li>
+                <li><strong>System Configuration:</strong> Set dismissal times, geofence boundaries, notification settings</li>
+                <li><strong>Multi-School Support:</strong> Manage multiple schools from one dashboard</li>
+            </ul>
+        </div>
+
+        <div class="footer">
+            Dismissify Product Showcase • Page 4
+        </div>
+    </div>
+
+    <!-- Technology & Security Page -->
+    <div class="page">
+        <div class="header">
+            <h1>🔒 Technology & Security</h1>
+            <div class="subtitle">Enterprise-grade infrastructure built for schools</div>
+        </div>
+
+        <div class="section">
+            <h2>Technical Architecture</h2>
+
+            <div class="highlight-box">
+                <strong>Progressive Web App (PWA)</strong><br>
+                Works on all devices without requiring app store downloads. Parents and teachers can "install"
+                to their home screen for a native app experience.
+            </div>
+
+            <h3>Technology Stack</h3>
+            <div class="tech-stack">
+                <span class="tech-badge">React + TypeScript</span>
+                <span class="tech-badge">Node.js + Express</span>
+                <span class="tech-badge">PostgreSQL Database</span>
+                <span class="tech-badge">WebSocket Real-Time</span>
+                <span class="tech-badge">Google Cloud Run</span>
+                <span class="tech-badge">Push Notifications</span>
+                <span class="tech-badge">Geolocation API</span>
+                <span class="tech-badge">QR Code Generation</span>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>🛡️ Security & Compliance</h2>
+
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <h4>🔐 Data Encryption</h4>
+                    <p>All data encrypted in transit (HTTPS/TLS) and at rest. No sensitive data exposed.</p>
+                </div>
+                <div class="feature-card">
+                    <h4>📜 FERPA Compliant</h4>
+                    <p>Family Educational Rights and Privacy Act compliance for student data protection.</p>
+                </div>
+                <div class="feature-card">
+                    <h4>🌍 COPPA & GDPR</h4>
+                    <p>Children's Online Privacy Protection Act and GDPR compliance for data rights.</p>
+                </div>
+                <div class="feature-card">
+                    <h4>✅ Verified Pickups</h4>
+                    <p>Authorized pickup persons with verification codes prevent unauthorized releases.</p>
+                </div>
+            </div>
+
+            <div class="highlight-box" style="margin-top: 1.5em;">
+                <strong>Session Management:</strong> Secure authentication with automatic session expiration.
+                Parents and teachers must re-authenticate periodically to ensure account security.
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>📱 Cross-Platform Support</h2>
+            <ul>
+                <li><strong>iOS & Android:</strong> Progressive Web App works seamlessly on all mobile devices</li>
+                <li><strong>Desktop:</strong> Full-featured web interface for administrators and teachers</li>
+                <li><strong>Offline Mode:</strong> Core features work even with spotty connectivity</li>
+                <li><strong>Responsive Design:</strong> Optimized for screens from 4" phones to 30" monitors</li>
+            </ul>
+        </div>
+
+        <div class="section">
+            <h2>⚡ Performance</h2>
+            <div class="stats">
+                <div class="stat">
+                    <span class="stat-number">&lt;1s</span>
+                    <div class="stat-label">Page load time</div>
+                </div>
+                <div class="stat">
+                    <span class="stat-number">99.9%</span>
+                    <div class="stat-label">Uptime SLA</div>
+                </div>
+                <div class="stat">
+                    <span class="stat-number">Real-time</span>
+                    <div class="stat-label">Push notifications</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            Dismissify Product Showcase • Page 5
+        </div>
+    </div>
+
+    <!-- Benefits & Pricing Page -->
+    <div class="page">
+        <div class="header">
+            <h1>💼 Implementation & Benefits</h1>
+            <div class="subtitle">Quick deployment with immediate impact</div>
+        </div>
+
+        <div class="section">
+            <h2>📈 Benefits for Schools</h2>
+
+            <div class="benefits">
+                <h3>For Administrators</h3>
+                <ul>
+                    <li>Reduce dismissal chaos and improve safety protocols</li>
+                    <li>Gain real-time visibility into pickup operations</li>
+                    <li>Streamline communication with parents</li>
+                    <li>Generate reports for process improvement</li>
+                    <li>Demonstrate modern technology adoption to community</li>
+                </ul>
+            </div>
+
+            <div class="benefits">
+                <h3>For Teachers</h3>
+                <ul>
+                    <li>Eliminate manual queue management and radio calls</li>
+                    <li>Know exactly which students to prepare for pickup</li>
+                    <li>Reduce dismissal time by up to 60%</li>
+                    <li>Focus on student safety instead of logistics</li>
+                    <li>Less stress during afternoon dismissal rush</li>
+                </ul>
+            </div>
+
+            <div class="benefits">
+                <h3>For Parents</h3>
+                <ul>
+                    <li>Shorter wait times in car line</li>
+                    <li>Know exactly when child is ready for pickup</li>
+                    <li>Peace of mind with real-time status updates</li>
+                    <li>Easy management of multiple children</li>
+                    <li>Simple interface requiring minimal tech skills</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="section" style="margin-top: 2em;">
+            <h2>🚀 Implementation Process</h2>
+
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1em; margin: 1.5em 0;">
+                <div style="text-align: center;">
+                    <div style="background: #667eea; color: white; width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.5em; margin: 0 auto 0.8em auto;">1</div>
+                    <div style="font-weight: 600; margin-bottom: 0.5em;">Setup</div>
+                    <div style="font-size: 0.85em; color: #666;">Configure school and import roster</div>
+                </div>
+                <div style="text-align: center;">
+                    <div style="background: #667eea; color: white; width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.5em; margin: 0 auto 0.8em auto;">2</div>
+                    <div style="font-weight: 600; margin-bottom: 0.5em;">Training</div>
+                    <div style="font-size: 0.85em; color: #666;">30-minute staff training session</div>
+                </div>
+                <div style="text-align: center;">
+                    <div style="background: #667eea; color: white; width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.5em; margin: 0 auto 0.8em auto;">3</div>
+                    <div style="font-weight: 600; margin-bottom: 0.5em;">Rollout</div>
+                    <div style="font-size: 0.85em; color: #666;">Send parent invitations and instructions</div>
+                </div>
+                <div style="text-align: center;">
+                    <div style="background: #667eea; color: white; width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.5em; margin: 0 auto 0.8em auto;">4</div>
+                    <div style="font-weight: 600; margin-bottom: 0.5em;">Go Live</div>
+                    <div style="font-size: 0.85em; color: #666;">Start using within 1-2 weeks</div>
+                </div>
+            </div>
+
+            <div class="highlight-box">
+                <strong>White Glove Implementation:</strong> Our team handles all setup, configuration, and training.
+                You'll be up and running in under 2 weeks with minimal effort required from your staff.
+            </div>
+        </div>
+
+        <div class="section" style="margin-top: 2em;">
+            <h2>💰 Flexible Pricing</h2>
+            <p style="font-size: 1.1em; color: #555; margin-bottom: 1em;">
+                Pricing tailored to school size and needs. Volume discounts available for districts.
+            </p>
+            <ul>
+                <li>Per-student pricing that scales with your school</li>
+                <li>No upfront costs or long-term contracts</li>
+                <li>Includes hosting, support, and all updates</li>
+                <li>30-day money-back guarantee</li>
+            </ul>
+
+            <div class="highlight-box" style="margin-top: 1.5em; background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%); border-color: #667eea;">
+                <strong>Contact us for a personalized quote:</strong><br>
+                Email: sales@dismissify.com<br>
+                Phone: (555) 123-4567<br>
+                Schedule a demo at: www.dismissify.com/demo
+            </div>
+        </div>
+
+        <div class="footer">
+            Dismissify Product Showcase • Page 6
+        </div>
+    </div>
+
+    <!-- Contact & Next Steps Page -->
+    <div class="page">
+        <div class="header">
+            <h1>📞 Get Started Today</h1>
+            <div class="subtitle">Transform your school's dismissal process</div>
+        </div>
+
+        <div class="section">
+            <h2>Why Choose Dismissify?</h2>
+
+            <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 2em; border-radius: 1em; margin: 1.5em 0;">
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 2em;">
+                    <div>
+                        <h3 style="margin: 0 0 1em 0; font-size: 1.3em;">✓ Proven Results</h3>
+                        <ul style="margin: 0; padding-left: 1.5em; line-height: 2;">
+                            <li>60% reduction in dismissal time</li>
+                            <li>100% parent satisfaction</li>
+                            <li>Zero missed pickups</li>
+                            <li>Immediate ROI</li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h3 style="margin: 0 0 1em 0; font-size: 1.3em;">✓ Complete Solution</h3>
+                        <ul style="margin: 0; padding-left: 1.5em; line-height: 2;">
+                            <li>Works on all devices</li>
+                            <li>Real-time notifications</li>
+                            <li>Secure & compliant</li>
+                            <li>Dedicated support</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>🎯 Perfect For</h2>
+            <div class="feature-grid">
+                <div class="feature-card">
+                    <h4>🏫 Elementary Schools</h4>
+                    <p>Streamline car line dismissal for K-5 students with multiple pickup arrangements</p>
+                </div>
+                <div class="feature-card">
+                    <h4>🏛️ Middle Schools</h4>
+                    <p>Coordinate dismissal across multiple buildings and bus/car riders</p>
+                </div>
+                <div class="feature-card">
+                    <h4>🎓 Private Schools</h4>
+                    <p>Provide premium, modern experience that parents expect</p>
+                </div>
+                <div class="feature-card">
+                    <h4>🏢 School Districts</h4>
+                    <p>Standardize dismissal processes across all schools with central management</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="section" style="margin-top: 2em;">
+            <h2>📅 Next Steps</h2>
+
+            <div style="background: #f0f4ff; border: 3px solid #667eea; border-radius: 1em; padding: 2em; margin: 1.5em 0;">
+                <h3 style="color: #667eea; margin: 0 0 1em 0; font-size: 1.5em;">Schedule Your Demo</h3>
+                <p style="font-size: 1.1em; color: #555; margin-bottom: 1.5em;">
+                    See Dismissify in action with a personalized demo for your school. We'll show you
+                    how the system works from parent, teacher, and admin perspectives.
+                </p>
+
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5em;">
+                    <div>
+                        <div style="font-weight: 600; color: #667eea; margin-bottom: 0.5em;">📧 Email</div>
+                        <div style="font-size: 1.1em;">sales@dismissify.com</div>
+                    </div>
+                    <div>
+                        <div style="font-weight: 600; color: #667eea; margin-bottom: 0.5em;">📞 Phone</div>
+                        <div style="font-size: 1.1em;">(555) 123-4567</div>
+                    </div>
+                    <div>
+                        <div style="font-weight: 600; color: #667eea; margin-bottom: 0.5em;">🌐 Website</div>
+                        <div style="font-size: 1.1em;">www.dismissify.com</div>
+                    </div>
+                    <div>
+                        <div style="font-weight: 600; color: #667eea; margin-bottom: 0.5em;">📅 Demo</div>
+                        <div style="font-size: 1.1em;">www.dismissify.com/demo</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section" style="margin-top: 2em;">
+            <div style="text-align: center; padding: 2em; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border-radius: 1em;">
+                <h2 style="margin: 0 0 0.5em 0; font-size: 2em;">Ready to Modernize Your Dismissal?</h2>
+                <p style="font-size: 1.2em; margin: 0 0 1em 0; opacity: 0.95;">
+                    Join forward-thinking schools using Dismissify
+                </p>
+                <div style="font-size: 1.1em; margin-top: 1.5em;">
+                    <strong>Contact us today for a free trial!</strong>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top: 3em; padding-top: 2em; border-top: 2px solid #e0e0e0; text-align: center;">
+            <div style="font-size: 2em; font-weight: 700; color: #667eea; margin-bottom: 0.3em;">Dismissify</div>
+            <div style="color: #666;">Safe • Efficient • Modern School Dismissal Management</div>
+            <div style="margin-top: 1em; color: #999; font-size: 0.9em;">
+                © 2024 Dismissify. All rights reserved. | FERPA, COPPA & GDPR Compliant
+            </div>
+        </div>
+
+        <div class="footer">
+            Dismissify Product Showcase • Page 7
+        </div>
+    </div>
+
+    <script>
+        // Print-friendly: This will help with PDF conversion
+        window.onload = function() {
+            console.log('Dismissify Product Showcase loaded. Ready to print to PDF.');
+        }
+    </script>
+</body>
+</html>

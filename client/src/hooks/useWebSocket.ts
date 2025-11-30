@@ -1,5 +1,8 @@
+// WebSocket Hook v1.0.2 - Cache-busted 2025-11-25
 import { useEffect, useRef, useState, useCallback } from "react";
 import { apiRequest } from '@/lib/queryClient';
+
+const WS_VERSION = "1.0.2-20251125"; // Force bundle hash change
 
 interface WebSocketMessage {
   type: string;
@@ -69,7 +72,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
         setIsAuthenticated(false);
         connectionAttemptsRef.current = 0;
         setConnectionAttempts(0);
-        console.log("WebSocket connected");
+        console.log(`WebSocket connected (v${WS_VERSION})`);
         
         // Get the latest sessionId from the closure - it should be available now
         const currentSessionId = sessionId;
