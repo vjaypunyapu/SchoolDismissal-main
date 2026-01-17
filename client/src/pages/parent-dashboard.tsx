@@ -1002,7 +1002,7 @@ export default function ParentDashboard() {
                                   </SelectTrigger>
                                 </FormControl>
                                 <SelectContent>
-                                  {children?.map((child) => (
+                                  {childrenQuery.data?.map((child) => (
                                     <SelectItem key={child.id} value={child.id}>
                                       {child.name}
                                     </SelectItem>

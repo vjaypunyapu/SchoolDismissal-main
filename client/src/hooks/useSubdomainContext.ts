@@ -19,9 +19,9 @@ export function useSubdomainContext(): SubdomainInfo {
     const host = window.location.hostname;
     const parts = host.split(".");
 
-    // Development: localhost
+    // Development: localhost - use school context to allow all routes
     if (host.includes("localhost")) {
-      return { context: "main", schoolSlug: null };
+      return { context: "school", schoolSlug: "localhost" };
     }
 
     // Cloud Run: *.run.app
